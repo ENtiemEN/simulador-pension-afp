@@ -68,14 +68,14 @@ export function Leyenda({ items }: { items: { nombre: string; color: string; lin
 }
 
 /* ---------- Gráfico principal: composición del fondo ---------- */
-export function GraficoFondo({ r }: { r: Resultado }) {
+export function GraficoFondo({ r, alto = 340 }: { r: Resultado; alto?: number | `${number}%` }) {
   let ap = 0;
   const datos = r.filas.map((f) => {
     ap += f.aporteObligatorio + f.aporteVoluntario;
     return { edad: f.edad, aportes: ap, rentabilidad: Math.max(0, f.saldo - ap) };
   });
   return (
-    <ResponsiveContainer width="100%" height={340}>
+    <ResponsiveContainer width="100%" height={alto}>
       <AreaChart data={datos} margin={{ top: 8, right: 4, left: 0, bottom: 0 }}>
         {grid}
         <XAxis dataKey="edad" {...eje} interval={4} />
@@ -142,10 +142,10 @@ export function LineaDeVida({ r, s }: { r: Resultado; s: Supuestos }) {
 }
 
 /* ---------- Pensión por edad ---------- */
-export function GraficoPension({ r, minima, modalidad }: { r: Resultado; minima: number; modalidad: string }) {
+export function GraficoPension({ r, minima, modalidad, alto = 200 }: { r: Resultado; minima: number; modalidad: string; alto?: number | `${number}%` }) {
   const datos = r.jubilacion.map((j) => ({ edad: j.edad, pension: j.pensionMensual }));
   return (
-    <ResponsiveContainer width="100%" height={200}>
+    <ResponsiveContainer width="100%" height={alto}>
       <LineChart data={datos} margin={{ top: 8, right: 4, left: 0, bottom: 0 }}>
         {grid}
         <XAxis dataKey="edad" {...eje} interval={3} />
@@ -182,10 +182,10 @@ export function GraficoComparar({ estrategias }: { estrategias: { nombre: string
 }
 
 /* ---------- Riesgo ---------- */
-export function GraficoAbanico({ mc, anioNacimiento }: { mc: ResultadoMC; anioNacimiento: number }) {
+export function GraficoAbanico({ mc, anioNacimiento, alto = 320 }: { mc: ResultadoMC; anioNacimiento: number; alto?: number | `${number}%` }) {
   const datos = mc.abanico.map((a) => ({ edad: Math.floor(a.anio + 0.5 - anioNacimiento), ext: [a.p10, a.p90], int: [a.p25, a.p75], p50: a.p50 }));
   return (
-    <ResponsiveContainer width="100%" height={320}>
+    <ResponsiveContainer width="100%" height={alto}>
       <ComposedChart data={datos} margin={{ top: 8, right: 4, left: 0, bottom: 0 }}>
         {grid}
         <XAxis dataKey="edad" {...eje} interval={4} />

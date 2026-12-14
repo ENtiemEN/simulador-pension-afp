@@ -180,7 +180,7 @@ export function Linea({ etiqueta, valor, fuerte, cita }: { etiqueta: ReactNode; 
         {etiqueta}
         {cita && <Cita id={cita} />}
       </span>
-      <span className={`num text-right font-mono ${fuerte ? "text-[14px] text-ink" : "text-[13px] text-ink"}`}>{valor}</span>
+      <span className={`num shrink-0 whitespace-nowrap text-right font-mono ${fuerte ? "text-[14px] text-ink" : "text-[13px] text-ink"}`}>{valor}</span>
     </div>
   );
 }

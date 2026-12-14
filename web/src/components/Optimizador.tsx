@@ -102,7 +102,7 @@ export function Optimizador({ s, onCargar }: { s: Supuestos; onCargar: (s: Supue
           </table>
         </div>
         <p className="mt-3 text-[12px] text-ink-3">
-          Vida laboral (3) × voluntario 0, 2, 5 o 10 % (4) × fondo (4) × uso del fondo (3) × jubilación a los 65, 67 o 70 (3). Como empresario se usan la edad y el sueldo de la simulación.
+          432 combinaciones probadas · → abre la combinación en Simulación
         </p>
       </div>
     </div>

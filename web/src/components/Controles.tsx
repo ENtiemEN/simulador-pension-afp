@@ -4,13 +4,8 @@ import { ChevronDown, Plus, X } from "lucide-react";
 import { DEFAULTS, EstrategiaFondo, Modalidad, ModoEmpresario, Supuestos } from "@/modelo/parametros";
 import { Cita, Deslizador, Opciones, pct, soles } from "./ui";
 
-export const PRESETS: { nombre: string; desc: string; s: Partial<Supuestos> }[] = [
-  { nombre: "Siempre independiente", desc: "Aporte legal de 2 % a 5 %", s: {} },
-  { nombre: "Empresario con sueldo", desc: "Desde los 35, S/ 10 000 en planilla", s: { edadEmpresario: 35, modoEmpresario: "sueldo", sueldoEmpresario: 10000 } },
-  { nombre: "Empresario con dividendos", desc: "Desde los 35, sin aporte obligatorio", s: { edadEmpresario: 35, modoEmpresario: "dividendos" } },
-  { nombre: "Años sin clientes", desc: "Sin ingresos de 2040 a 2044", s: { lagunas: [{ desde: 2040, hasta: 2044 }] } },
-  { nombre: "Con aporte voluntario", desc: "5 % extra y fondo por ciclo de vida", s: { voluntario: 0.05, fondo: "ciclo" } },
-];
+import { PRESETS } from "./presets";
+export { PRESETS };
 
 const icono = { size: 16, strokeWidth: 1.5 } as const;
 const entrada = "num h-8 rounded-md border border-line bg-paper px-2 font-mono text-[12px] text-ink transition-colors duration-150 hover:border-line-2 focus:border-accent focus:outline-none";
