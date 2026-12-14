@@ -1,16 +1,16 @@
 import type { Metadata } from "next";
-import { Inter, Fraunces, JetBrains_Mono } from "next/font/google";
+import { Instrument_Sans, Newsreader, JetBrains_Mono } from "next/font/google";
 import "katex/dist/katex.min.css";
 import "./globals.css";
 
-const sans = Inter({ variable: "--font-sans", subsets: ["latin"] });
-const serif = Fraunces({ variable: "--font-serif", subsets: ["latin"] });
-const mono = JetBrains_Mono({ variable: "--font-mono", subsets: ["latin"] });
+const sans = Instrument_Sans({ variable: "--font-sans", subsets: ["latin"] });
+const serif = Newsreader({ variable: "--font-serif", subsets: ["latin"], weight: ["400", "500"] });
+const mono = JetBrains_Mono({ variable: "--font-mono", subsets: ["latin"], weight: ["400", "500"] });
 
 export const metadata: Metadata = {
-  title: "¿Cuánto me pagará la AFP? — Simulador 2027–2068",
+  title: "Mi pensión AFP · simulación 2027–2068",
   description:
-    "Simulador de pensión en el SPP peruano para un trabajador independiente bajo la Ley 32123: escenarios, riesgo (Monte Carlo) y evaluación como proyecto (VAN/TIR).",
+    "Simulación de la pensión en el SPP peruano de un trabajador independiente bajo la Ley 32123: escenarios de vida laboral, riesgo (Monte Carlo) y evaluación como proyecto (VAN y TIR).",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

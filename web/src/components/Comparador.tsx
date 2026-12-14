@@ -1,9 +1,9 @@
 "use client";
 import { useMemo, useState } from "react";
-import { Supuestos } from "@/modelo/parametros";
+import { Plus, X } from "lucide-react";
+import { DEFAULTS, Supuestos } from "@/modelo/parametros";
 import { simular } from "@/modelo/motor";
 import { PRESETS } from "./Controles";
-import { DEFAULTS } from "@/modelo/parametros";
 import { GraficoComparar, SERIES } from "./Graficos";
 import { Tarjeta, miles, pct, soles } from "./ui";
 
@@ -24,51 +24,54 @@ export function Comparador({ s, onCargar }: { s: Supuestos; onCargar: (s: Supues
     ["Fondo a la jubilación", (x) => miles(x.r.fondoJubilacion)],
     ["Total aportado", (x) => miles(x.r.totalAportado)],
     ["Total cobrado", (x) => miles(x.r.totalCobrado)],
-    ["Herencia", (x) => miles(x.r.herencia)],
-    ["Reemplazo del ingreso", (x) => pct(x.r.tasaReemplazo, 0)],
+    ["Herencia", (x) => (x.r.herencia > 0 ? miles(x.r.herencia) : "—")],
+    ["Reemplazo del último ingreso", (x) => pct(x.r.tasaReemplazo, 0)],
     ["VAN", (x) => miles(x.r.evaluacion.van)],
     ["TIR real", (x) => (x.r.evaluacion.tir === null ? "—" : pct(x.r.evaluacion.tir, 2))],
-    ["Pensión mínima", (x) => (x.r.accedePensionMinima && x.s.modalidad !== "retiro-95" ? "Sí" : "No")],
+    ["Pensión mínima garantizada", (x) => (x.r.accedePensionMinima && x.s.modalidad !== "retiro-95" ? "sí" : "no")],
   ];
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center gap-2">
-        <input
-          value={nombre}
-          onChange={(e) => setNombre(e.target.value)}
-          aria-label="Nombre del escenario"
-          className="rounded-lg border border-line bg-surface px-3 py-1.5 text-[13px]"
-        />
-        <button
-          disabled={lista.length >= 4}
-          onClick={() => setLista([...lista, { nombre, s }])}
-          className="rounded-lg bg-accent px-3 py-1.5 text-[12px] text-white disabled:opacity-40"
-        >
-          Guardar escenario actual
-        </button>
-        {lista.length >= 4 && <span className="text-[11px] text-ink-3">Máximo 4: quita uno para agregar otro.</span>}
-      </div>
-      <Tarjeta titulo="Saldo del fondo por edad (S/ de 2027)">
+      <Tarjeta titulo="Saldo del fondo por edad" nota="S/ de 2027">
         <GraficoComparar estrategias={res} />
       </Tarjeta>
+
       <div className="overflow-x-auto rounded-xl border border-line bg-surface">
         <table className="w-full text-[13px]">
           <thead>
             <tr className="border-b border-line text-left">
-              <th className="p-3 font-medium text-ink-2"></th>
+              <th className="w-56 p-4 align-bottom">
+                <div className="flex gap-2">
+                  <input
+                    value={nombre}
+                    onChange={(e) => setNombre(e.target.value)}
+                    aria-label="Nombre del escenario"
+                    className="h-8 min-w-0 flex-1 rounded-md border border-line bg-paper px-2 text-[12px] font-normal focus:border-accent focus:outline-none"
+                  />
+                  <button
+                    disabled={lista.length >= 4}
+                    onClick={() => setLista([...lista, { nombre, s }])}
+                    title={lista.length >= 4 ? "Máximo 4 escenarios" : "Guardar el escenario actual"}
+                    className="inline-flex h-8 items-center gap-1 rounded-md bg-accent px-2.5 text-[12px] font-normal text-white transition-opacity duration-150 hover:opacity-90 disabled:opacity-30"
+                  >
+                    <Plus size={14} strokeWidth={1.5} />
+                    Guardar
+                  </button>
+                </div>
+              </th>
               {res.map((x, k) => (
-                <th key={k} className="p-3 font-medium">
-                  <div className="flex items-center gap-1.5">
-                    <span className="inline-block h-2.5 w-2.5 rounded-sm" style={{ background: SERIES[k] }} />
-                    {x.nombre}
+                <th key={k} className="min-w-40 p-4 align-bottom font-normal">
+                  <div className="flex items-center gap-2 text-ink">
+                    <span className="inline-block h-2.5 w-2.5 shrink-0 rounded-sm" style={{ background: SERIES[k] }} />
+                    <span className="font-medium">{x.nombre}</span>
                   </div>
-                  <div className="mt-1 flex gap-2 text-[11px] font-normal">
-                    <button onClick={() => onCargar(x.s)} className="text-s1 hover:underline">
-                      Cargar
+                  <div className="mt-1 flex gap-1">
+                    <button onClick={() => onCargar(x.s)} className="h-7 rounded-md px-1.5 text-[12px] text-accent transition-colors duration-150 hover:bg-accent-soft">
+                      Abrir
                     </button>
-                    <button onClick={() => setLista(lista.filter((_, j) => j !== k))} className="text-ink-3 hover:text-ink">
-                      Quitar
+                    <button aria-label={`Quitar ${x.nombre}`} onClick={() => setLista(lista.filter((_, j) => j !== k))} className="flex h-7 w-7 items-center justify-center rounded-md text-ink-3 transition-colors duration-150 hover:bg-raised hover:text-ink">
+                      <X size={14} strokeWidth={1.5} />
                     </button>
                   </div>
                 </th>
@@ -77,10 +80,10 @@ export function Comparador({ s, onCargar }: { s: Supuestos; onCargar: (s: Supues
           </thead>
           <tbody>
             {filas.map(([t, f]) => (
-              <tr key={t} className="border-b border-line last:border-0">
-                <td className="p-3 text-ink-2">{t}</td>
+              <tr key={t} className="border-b border-line last:border-0 hover:bg-paper/60">
+                <td className="px-4 py-2.5 text-ink-2">{t}</td>
                 {res.map((x, k) => (
-                  <td key={k} className="num p-3">
+                  <td key={k} className="num px-4 py-2.5 font-mono text-[13px] text-ink">
                     {f(x)}
                   </td>
                 ))}
