@@ -21,6 +21,8 @@ import type { Supuestos } from "@/modelo/parametros";
 import { soles } from "./ui";
 
 export const SERIES = ["var(--series-1)", "var(--series-2)", "var(--series-3)", "var(--series-4)"];
+/** Sin animación si el usuario pidió reducir el movimiento. */
+const ANIM = typeof window !== "undefined" && !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 const ACENTO = "var(--accent)";
 const NEUTRO = "var(--neutral-1)";
 const eje = { stroke: "var(--ink-3)", fontSize: 11, fontFamily: "var(--font-mono)", tickLine: false, axisLine: false } as const;
@@ -81,8 +83,8 @@ export function GraficoFondo({ r, alto = 340 }: { r: Resultado; alto?: number | 
         <XAxis dataKey="edad" {...eje} interval={4} />
         <YAxis {...eje} tickFormatter={kSoles} width={48} />
         <Tooltip content={<Caja prefijo="Edad " />} cursor={{ stroke: "var(--line-2)" }} />
-        <Area type="monotone" dataKey="aportes" name="Lo que aporto" stackId="1" stroke={NEUTRO} strokeWidth={1.5} fill="var(--neutral-2)" fillOpacity={1} />
-        <Area type="monotone" dataKey="rentabilidad" name="Lo que gana el fondo" stackId="1" stroke={ACENTO} strokeWidth={2} fill={ACENTO} fillOpacity={0.16} />
+        <Area isAnimationActive={ANIM} type="monotone" dataKey="aportes" name="Lo que aporto" stackId="1" stroke={NEUTRO} strokeWidth={1.5} fill="var(--neutral-2)" fillOpacity={1} />
+        <Area isAnimationActive={ANIM} type="monotone" dataKey="rentabilidad" name="Lo que gana el fondo" stackId="1" stroke={ACENTO} strokeWidth={2} fill={ACENTO} fillOpacity={0.16} />
       </AreaChart>
     </ResponsiveContainer>
   );
@@ -152,7 +154,7 @@ export function GraficoPension({ r, minima, modalidad, alto = 200 }: { r: Result
         <YAxis {...eje} tickFormatter={kSoles} width={48} domain={[0, "auto"]} />
         <Tooltip content={<Caja prefijo="Edad " />} cursor={{ stroke: "var(--line-2)" }} />
         <ReferenceLine y={minima} stroke="var(--ink-3)" strokeDasharray="3 4" label={{ value: `mínima ${soles(minima)}`, position: "insideBottomRight", fontSize: 11, fill: "var(--ink-3)", fontFamily: "var(--font-mono)" }} />
-        <Line type="stepAfter" dataKey="pension" name={modalidad === "retiro-95" ? "Equivalente mensual" : "Pensión mensual"} stroke={ACENTO} strokeWidth={2} dot={false} />
+        <Line isAnimationActive={ANIM} type="stepAfter" dataKey="pension" name={modalidad === "retiro-95" ? "Equivalente mensual" : "Pensión mensual"} stroke={ACENTO} strokeWidth={2} dot={false} />
       </LineChart>
     </ResponsiveContainer>
   );
@@ -174,7 +176,7 @@ export function GraficoComparar({ estrategias }: { estrategias: { nombre: string
         <YAxis {...eje} tickFormatter={kSoles} width={48} />
         <Tooltip content={<Caja prefijo="Edad " />} cursor={{ stroke: "var(--line-2)" }} />
         {estrategias.map((e, k) => (
-          <Line key={k} type="monotone" dataKey={`e${k}`} name={e.nombre} stroke={SERIES[k]} strokeWidth={2} dot={false} connectNulls />
+          <Line isAnimationActive={ANIM} key={k} type="monotone" dataKey={`e${k}`} name={e.nombre} stroke={SERIES[k]} strokeWidth={2} dot={false} connectNulls />
         ))}
       </LineChart>
     </ResponsiveContainer>
@@ -191,9 +193,9 @@ export function GraficoAbanico({ mc, anioNacimiento, alto = 320 }: { mc: Resulta
         <XAxis dataKey="edad" {...eje} interval={4} />
         <YAxis {...eje} tickFormatter={kSoles} width={48} />
         <Tooltip content={<Caja prefijo="Edad " />} cursor={{ stroke: "var(--line-2)" }} />
-        <Area dataKey="ext" name="8 de cada 10 casos" stroke="none" fill={ACENTO} fillOpacity={0.08} />
-        <Area dataKey="int" name="5 de cada 10 casos" stroke="none" fill={ACENTO} fillOpacity={0.16} />
-        <Line dataKey="p50" name="Caso típico" stroke={ACENTO} strokeWidth={2} dot={false} />
+        <Area isAnimationActive={ANIM} dataKey="ext" name="8 de cada 10 casos" stroke="none" fill={ACENTO} fillOpacity={0.08} />
+        <Area isAnimationActive={ANIM} dataKey="int" name="5 de cada 10 casos" stroke="none" fill={ACENTO} fillOpacity={0.16} />
+        <Line isAnimationActive={ANIM} dataKey="p50" name="Caso típico" stroke={ACENTO} strokeWidth={2} dot={false} />
       </ComposedChart>
     </ResponsiveContainer>
   );
@@ -221,7 +223,7 @@ export function Histograma({ mc, minima }: { mc: ResultadoMC; minima: number }) 
           }
         />
         <ReferenceLine x={minima} stroke="var(--ink-3)" strokeDasharray="3 4" />
-        <Bar dataKey="casos" radius={[3, 3, 0, 0]}>
+        <Bar isAnimationActive={ANIM} dataKey="casos" radius={[3, 3, 0, 0]}>
           {datos.map((d, i) => (
             <Cell key={i} fill={d.enMediana ? ACENTO : NEUTRO} />
           ))}
@@ -249,7 +251,7 @@ export function GraficoFlujos({ r, anioNacimiento }: { r: Resultado; anioNacimie
             <YAxis {...eje} tickFormatter={kSoles} width={48} />
             <Tooltip cursor={{ fill: "var(--grid)" }} content={<Caja prefijo="Edad " />} />
             <ReferenceLine y={0} stroke="var(--line-2)" />
-            <Bar dataKey="flujo" name="Flujo del año">
+            <Bar isAnimationActive={ANIM} dataKey="flujo" name="Flujo del año">
               {datos.map((d, i) => (
                 <Cell key={i} fill={d.flujo < 0 ? NEUTRO : ACENTO} />
               ))}
@@ -266,7 +268,7 @@ export function GraficoFlujos({ r, anioNacimiento }: { r: Resultado; anioNacimie
             <YAxis {...eje} tickFormatter={kSoles} width={48} />
             <Tooltip content={<Caja prefijo="Edad " />} cursor={{ stroke: "var(--line-2)" }} />
             <ReferenceLine y={0} stroke="var(--line-2)" />
-            <Line dataKey="acumulado" name="Acumulado" stroke="var(--ink)" strokeWidth={1.5} dot={false} />
+            <Line isAnimationActive={ANIM} dataKey="acumulado" name="Acumulado" stroke="var(--ink)" strokeWidth={1.5} dot={false} />
           </LineChart>
         </ResponsiveContainer>
       </div>

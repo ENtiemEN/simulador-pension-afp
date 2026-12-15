@@ -7,7 +7,7 @@ import { useSim } from "./SimProvider";
 export function VistaJuego({ children }: { children: ReactNode }) {
   const { s, set, preset, setPreset } = useSim();
   return (
-    <div className="grid h-full grid-rows-[auto_1fr] md:grid-cols-[300px_1fr] md:grid-rows-1">
+    <div className="grid h-full grid-cols-[minmax(0,1fr)] grid-rows-[auto_1fr] md:grid-cols-[300px_minmax(0,1fr)] md:grid-rows-1">
       <aside className="scroll-fino max-h-[40vh] overflow-y-auto border-b border-line bg-surface px-4 pt-4 pb-3 md:max-h-none md:border-r md:border-b-0">
         <Controles s={s} set={set} preset={preset} setPreset={setPreset} />
       </aside>

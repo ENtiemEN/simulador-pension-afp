@@ -29,8 +29,14 @@ export function SimProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     try {
-      const q = new URLSearchParams(location.search).get("s");
-      if (q) {
+      const params = new URLSearchParams(location.search);
+      const q = params.get("s");
+      const p = PRESETS[Number(params.get("p"))];
+      if (params.has("p") && p) {
+        setS({ ...DEFAULTS, ...p.s });
+        setPreset(p.nombre);
+        history.replaceState(null, "", location.pathname);
+      } else if (q) {
         setS({ ...DEFAULTS, ...JSON.parse(decodeURIComponent(atob(q))) });
         setPreset(null);
         history.replaceState(null, "", location.pathname);
