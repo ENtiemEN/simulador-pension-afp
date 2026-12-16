@@ -18,6 +18,8 @@ import {
 import type { Estado, Resultado } from "@/modelo/motor";
 import type { ResultadoMC } from "@/modelo/montecarlo";
 import type { Supuestos } from "@/modelo/parametros";
+import type { TipoTrabajo } from "@/modelo/parametros";
+import { COLOR_TIPO, NOMBRE_TIPO } from "./etapas";
 import { soles } from "./formato";
 
 export const SERIES = ["var(--series-1)", "var(--series-2)", "var(--series-3)", "var(--series-4)"];
@@ -106,7 +108,7 @@ export function GraficoFondo({ r, s, alto = "100%" }: { r: Resultado; s: Supuest
   );
 }
 
-/* ---------- Ingresos: sueldo de cada año; en blanco cuando no aporta ---------- */
+/* ---------- Ingresos: sueldo de cada año; en blanco cuando no tiene ---------- */
 export function GraficoIngresos({ r, alto = "100%" }: { r: Resultado; alto?: Alto }) {
   return (
     <ResponsiveContainer width="100%" height={alto}>
@@ -115,42 +117,65 @@ export function GraficoIngresos({ r, alto = "100%" }: { r: Resultado; alto?: Alt
         <XAxis dataKey="edad" {...eje} interval={4} />
         <YAxis {...eje} tickFormatter={kSoles} width={EJE_Y} />
         <Tooltip content={<Caja prefijo="A los " />} cursor={{ fill: "var(--grid)" }} />
-        <Bar isAnimationActive={false} dataKey="ingreso" name="Ingreso mensual" fill={ACENTO} radius={[3, 3, 0, 0]} />
+        <Bar isAnimationActive={false} dataKey="ingreso" name="Ingreso mensual" radius={[3, 3, 0, 0]}>
+          {r.filas.map((f) => (
+            <Cell key={f.edad} fill={COLOR_TIPO[f.tipo]} />
+          ))}
+        </Bar>
       </BarChart>
     </ResponsiveContainer>
   );
 }
 
 /* ---------- Línea de vida: comparte el eje de edad con el gráfico del fondo ---------- */
-const ETAPA: Record<Estado | "jubilado", { nombre: string; clase: string }> = {
-  aporta: { nombre: "Aporta", clase: "bg-accent text-white" },
-  laguna: { nombre: "Laguna", clase: "trama text-ink" },
-  completo: { nombre: "Sin nuevos aportes", clase: "bg-[var(--neutral-2)] text-ink-2" },
-  "sin-obligacion": { nombre: "Sin obligación", clase: "bg-[var(--neutral-2)] text-ink-2" },
-  jubilado: { nombre: "Jubilación", clase: "bg-accent-soft text-accent" },
-};
+const tinte = (c: string) => `color-mix(in srgb, ${c} 22%, var(--surface-1))`;
+const SIN_APORTE: Partial<Record<Estado, string>> = { laguna: "Laguna", completo: "Sin nuevos aportes", "sin-obligacion": "Sin aporte", "sin-ingreso": "Sin ingreso" };
 
 export function LineaDeVida({ r, s }: { r: Resultado; s: Supuestos }) {
-  const tramos: { clave: Estado | "jubilado"; desde: number; hasta: number }[] = [];
+  const tramos: { estado: Estado | "jubilado"; tipo?: TipoTrabajo; desde: number; hasta: number }[] = [];
   for (const f of r.filas) {
     const u = tramos.at(-1);
-    if (u?.clave === f.estado) u.hasta = f.edad + 1;
-    else tramos.push({ clave: f.estado, desde: f.edad, hasta: f.edad + 1 });
+    if (u && u.estado === f.estado && (u.tipo === f.tipo || f.estado === "laguna")) u.hasta = f.edad + 1;
+    else tramos.push({ estado: f.estado, tipo: f.tipo, desde: f.edad, hasta: f.edad + 1 });
   }
-  tramos.push({ clave: "jubilado", desde: s.edadJubilacion, hasta: s.edadMuerte });
+  tramos.push({ estado: "jubilado", desde: s.edadJubilacion, hasta: s.edadMuerte });
   const total = s.edadMuerte - s.edadInicio;
   return (
-    <div className="flex h-7 gap-0.5 overflow-hidden rounded-md" style={{ marginLeft: EJE_Y, marginRight: MARGEN.right }}>
+    <div className="flex h-7 shrink-0 gap-0.5 overflow-hidden rounded-md" style={{ marginLeft: EJE_Y, marginRight: MARGEN.right }}>
       {tramos.map((t) => {
-        const e = ETAPA[t.clave];
+        const sin = t.estado === "jubilado" ? undefined : SIN_APORTE[t.estado];
+        const tipo = t.tipo && t.estado !== "laguna" ? NOMBRE_TIPO[t.tipo] : "";
+        const nombre = t.estado === "jubilado" ? "Jubilación" : [tipo, sin].filter(Boolean).join(": ");
         const ancho = ((t.hasta - t.desde) / total) * 100;
         return (
-          <div key={t.desde} title={`${e.nombre}: de ${t.desde} a ${t.hasta} años`} className={`flex items-center justify-center overflow-hidden text-[12px] whitespace-nowrap ${e.clase}`} style={{ width: `${ancho}%` }}>
-            {ancho > 11 && <span className="truncate px-1">{`${e.nombre} ${t.hasta - t.desde} años`}</span>}
+          <div
+            key={t.desde}
+            title={`${nombre}, de ${t.desde} a ${t.hasta} años`}
+            className={`flex items-center justify-center overflow-hidden text-[12px] whitespace-nowrap text-ink ${sin ? "trama" : ""}`}
+            style={{ width: `${ancho}%`, background: sin ? undefined : t.tipo ? tinte(COLOR_TIPO[t.tipo]) : "var(--raised)", boxShadow: t.tipo && t.estado !== "laguna" ? `inset 0 -3px 0 ${COLOR_TIPO[t.tipo]}` : undefined }}
+          >
+            {ancho > 15 && <span className={`truncate px-1 ${sin ? "rounded bg-surface" : ""}`}>{sin && tipo ? sin : nombre}</span>}
           </div>
         );
       })}
     </div>
+  );
+}
+
+/* ---------- AFP frente a fondo indexado ---------- */
+export function GraficoOpciones({ s, afp, indexado, nombres }: { s: Supuestos; afp: number[]; indexado: number[]; nombres: string[] }) {
+  const datos = [{ edad: s.edadInicio, afp: s.saldoInicial, indexado: s.saldoInicial }, ...afp.map((v, i) => ({ edad: s.edadInicio + i + 1, afp: v, indexado: indexado[i] }))];
+  return (
+    <ResponsiveContainer width="100%" height="100%">
+      <LineChart data={datos} margin={MARGEN}>
+        {grid}
+        <XAxis dataKey="edad" type="number" domain={[s.edadInicio, s.edadJubilacion]} ticks={marcas(s.edadInicio, s.edadJubilacion)} interval={0} {...eje} />
+        <YAxis {...eje} tickFormatter={kSoles} width={EJE_Y} />
+        <Tooltip content={<Caja prefijo="A los " />} cursor={{ stroke: "var(--line-2)" }} />
+        <Line isAnimationActive={false} type="linear" dataKey="afp" name={nombres[0]} stroke="var(--series-1)" strokeWidth={2} dot={false} />
+        <Line isAnimationActive={false} type="linear" dataKey="indexado" name={`${nombres[1]}, antes de impuesto`} stroke="var(--series-2)" strokeWidth={2} dot={false} />
+      </LineChart>
+    </ResponsiveContainer>
   );
 }
 

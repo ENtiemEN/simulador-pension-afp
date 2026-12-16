@@ -2,10 +2,12 @@ import { describe, expect, it } from "vitest";
 import { cuotaAnualidad, nominalAEfectiva, tasaReal, tir, van } from "./finanzas";
 import { anualidadVitalicia, esperanzaVida } from "./mortalidad";
 import { PRESETS } from "../components/presets";
-import { DEFAULTS, normalizar, Supuestos, tasaIndependiente } from "./parametros";
+import { DEFAULTS, etapa, Etapa, normalizar, Supuestos, tasaIndependiente } from "./parametros";
 import { ingresoALaEdad, maxAniosAporte, simular } from "./motor";
 import { montecarlo } from "./montecarlo";
 import { optimizar } from "./optimizador";
+import { acumular, ahorroIndexado, comparar, rangos, tasasIndexado } from "./inversion";
+import { diagnosticar } from "./diagnostico";
 
 describe("finanzas", () => {
   it("anualidad conocida", () => {
@@ -57,11 +59,11 @@ describe("tasas", () => {
 });
 
 describe("plan laboral", () => {
-  const base: Supuestos = { ...DEFAULTS, ingresoInicial: 1000, aumento: { pct: 0.1, cadaAnios: 2 }, ascensos: [], lagunas: [] };
+  const base: Supuestos = { ...DEFAULTS, etapas: [etapa({ ingreso: 1000, aumento: { pct: 0.1, cadaAnios: 2 } })], lagunas: [] };
   const estados = (s: Supuestos) => simular(s).anios;
-  it("aumento cada N años y ascenso que reinicia la base", () => {
+  it("aumento cada N años y etapa nueva que reinicia la base", () => {
     expect([25, 26, 27, 29].map((e) => ingresoALaEdad(base, e))).toEqual([1000, 1000, 1100, 1100 * 1.1].map((x) => expect.closeTo(x, 6)));
-    const s = { ...base, ascensos: [{ edad: 30, monto: 5000 }] };
+    const s = { ...base, etapas: [...base.etapas, etapa({ edad: 30, ingreso: 5000, aumento: { pct: 0.1, cadaAnios: 2 } })] };
     expect([29, 30, 31, 32].map((e) => ingresoALaEdad(s, e))).toEqual([1210, 5000, 5000, 5500].map((x) => expect.closeTo(x, 6)));
   });
   it("lagunas al inicio, superpuestas y más allá de la jubilación", () => {
@@ -79,7 +81,7 @@ describe("plan laboral", () => {
   it("dependiente aporta 10 %; independiente sigue el calendario legal", () => {
     expect([2027, 2028, 2030, 2032, 2034, 2050].map(tasaIndependiente)).toEqual([0, 0.02, 0.03, 0.04, 0.05, 0.05]);
     expect(simular(base).filas[0].aporteObligatorio).toBeCloseTo(1200, 6);
-    const i = simular({ ...base, tipoAfiliado: "independiente" });
+    const i = simular({ ...base, etapas: [etapa({ tipo: "independiente", ingreso: 1000 })] });
     expect(i.filas[0].estado).toBe("sin-obligacion");
     expect(i.filas[1].aporteObligatorio).toBeCloseTo(12 * 0.02 * 1000, 6);
   });
@@ -93,12 +95,12 @@ describe("motor", () => {
     expect(z.evaluacion.flujos[0].flujo).toBe(-10000);
   });
   it("sueldo constante = valor futuro de una anualidad mensual", () => {
-    const z = simular({ ...DEFAULTS, ingresoInicial: 1000, aumento: { pct: 0, cadaAnios: 1 }, ascensos: [], lagunas: [] });
+    const z = simular({ ...DEFAULTS, etapas: [etapa({ ingreso: 1000 })], lagunas: [] });
     const i = Math.pow(1.05 * 0.9932, 1 / 12) - 1;
     expect(z.fondoJubilacion).toBeCloseTo((100 * (Math.pow(1 + i, 480) - 1)) / i, 4);
   });
   it("los años previos cuentan para la pensión mínima", () => {
-    const s = { ...DEFAULTS, edadInicio: 50, lagunas: [], ascensos: [] };
+    const s = { ...DEFAULTS, edadInicio: 50, lagunas: [] };
     expect(simular(s).accedePensionMinima).toBe(false);
     expect(simular({ ...s, aniosAportadosPrevios: 5 }).accedePensionMinima).toBe(true);
   });
@@ -119,7 +121,7 @@ describe("motor", () => {
   });
   it("más aporte, más edad o más tasa dan más pensión; más inflación, menos", () => {
     const p = (x: Partial<Supuestos>) => simular({ ...DEFAULTS, ...x }).pensionMensual;
-    expect(p({ voluntario: 0.05 })).toBeGreaterThan(r.pensionMensual);
+    expect(p({ ahorroExtra: 0.05 })).toBeGreaterThan(r.pensionMensual);
     expect(p({ edadJubilacion: 67 })).toBeGreaterThan(r.pensionMensual);
     expect(p({ rentNominal: { 1: 0.05, 2: 0.08, 3: 0.09 } })).toBeGreaterThan(r.pensionMensual);
     expect(p({ inflacion: 0.03 })).toBeLessThan(r.pensionMensual);
@@ -156,5 +158,92 @@ describe("montecarlo y optimizador", () => {
   it("ranking ordenado por el objetivo", () => {
     const c = optimizar(DEFAULTS, "pension");
     expect(c[0].pension).toBeGreaterThanOrEqual(c[c.length - 1].pension);
+  });
+});
+
+describe("carrera por etapas", () => {
+  const una = (e: Partial<Etapa>): Supuestos => ({ ...DEFAULTS, anioInicio: 2034, lagunas: [], etapas: [etapa({ ingreso: 10000, ...e })] });
+  const aporte = (e: Partial<Etapa>) => simular(una(e)).filas[0].aporteObligatorio / 12;
+  it("cada forma de trabajo aporta lo suyo", () => {
+    expect(aporte({ tipo: "dependiente" })).toBeCloseTo(1000, 8);
+    expect(aporte({ tipo: "independiente" })).toBeCloseTo(500, 8);
+    expect(aporte({ tipo: "empresario", pago: "honorarios" })).toBeCloseTo(500, 8);
+    expect(aporte({ tipo: "empresario", pago: "sueldo", sueldoPlanilla: 3000 })).toBeCloseTo(300, 8);
+    expect(aporte({ tipo: "empresario", pago: "sueldo", sueldoPlanilla: 50000 })).toBeCloseTo(1000, 8);
+    expect(aporte({ tipo: "empresario", pago: "dividendos" })).toBe(0);
+    expect(simular(una({ tipo: "empresario", pago: "dividendos" })).fondoJubilacion).toBe(0);
+  });
+  it("los meses sin ingreso no aportan ni cuentan para los 240", () => {
+    const r = simular(una({ tipo: "empresario", mesesSinIngreso: 18 }));
+    expect(r.filas.slice(0, 3).map((f) => [f.estado, f.meses])).toEqual([["sin-ingreso", 0], ["aporta", 6], ["aporta", 12]]);
+    expect(r.mesesAporte).toBe(480 - 18);
+    expect(Object.values(r.anios).slice(1).reduce((a, b) => a + b, 0)).toBe(r.anios.horizonte);
+  });
+  // Cifras calculadas aparte, en Python, sin usar este motor.
+  const mixta: Supuestos = {
+    ...DEFAULTS,
+    edadInicio: 22,
+    lagunas: [],
+    etapas: [
+      etapa({ edad: 22, ingreso: 2500, aumento: { pct: 0.05, cadaAnios: 4 } }),
+      etapa({ edad: 30, tipo: "independiente", ingreso: 5000 }),
+      etapa({ edad: 38, tipo: "empresario", ingreso: 9000, sueldoPlanilla: 4000, capital: 30000, mesesSinIngreso: 6 }),
+    ],
+  };
+  it("dependiente, independiente y empresario: coincide con el cálculo en Python", () => {
+    const r = simular(mixta);
+    const c = comparar(mixta);
+    expect(r.fondoJubilacion).toBeCloseTo(447934.4104, 3);
+    expect(r.totalAportado).toBeCloseTo(175800.0000, 3);
+    expect(r.mesesAporte).toBe(510);
+    expect(c.mismoDinero.indexado.fondo).toBeCloseTo(506608.8673, 3);
+    expect(c.mismoDinero.indexado.mensual).toBeCloseTo(2649.0322, 3);
+    expect(c.mismoDinero.afp.mensual).toBeCloseTo(2342.2264, 3);
+    expect(c.capital).toEqual([{ edad: 38, monto: 30000, valor: expect.closeTo(105587.8403, 3) }]);
+  });
+  it("el diagnóstico da frases con cifras finitas", () => {
+    for (const s of [mixta, una({ tipo: "empresario", pago: "dividendos" }), ...PRESETS.map((p) => p.s)]) {
+      const d = diagnosticar(s, simular(s));
+      expect(d.length).toBeGreaterThan(0);
+      for (const h of d) expect(h.texto).not.toMatch(/NaN|Infinity|undefined/);
+    }
+  });
+});
+
+describe("fondo indexado", () => {
+  it("con la misma tasa neta y sin impuesto da el mismo fondo que la AFP", () => {
+    const neta = simular(DEFAULTS).tasas.neta;
+    const s: Supuestos = { ...DEFAULTS, indexado: { indice: "propio", rentUSD: neta + DEFAULTS.inflacion, depreciacion: 0, comision: 0, volatilidad: 0.15, impuesto: 0 } };
+    const c = comparar(s);
+    expect(c.mismoDinero.indexado.fondo).toBeCloseTo(c.mismoDinero.afp.fondo, 4);
+    expect(c.ahorro.indexado.fondo).toBeCloseTo(c.ahorro.afp.fondo, 4);
+  });
+  it("el impuesto grava la ganancia en soles corrientes", () => {
+    const s = { ...DEFAULTS, etapas: [etapa({ ingreso: 0 })], saldoInicial: 1000 };
+    const a = acumular(s, simular(s).filas, 1000, () => 0);
+    const real = 1000 * Math.pow(1 + tasasIndexado(s).real, 40);
+    expect(a.saldos.at(-1)).toBeCloseTo(real, 4);
+    expect(a.impuesto).toBeCloseTo(0.08 * (real - 1000 / Math.pow(1.02, 40)), 4);
+  });
+  it("el ahorro que va al indexado no entra a la AFP", () => {
+    const s: Supuestos = { ...DEFAULTS, ahorroExtra: 0.05, destinoExtra: "indexado" };
+    expect(simular(s).fondoJubilacion).toBeCloseTo(simular(DEFAULTS).fondoJubilacion, 6);
+    expect(ahorroIndexado(s, simular(s))).toBeGreaterThan(0);
+    expect(comparar(s).ahorro.indexado.fondo).toBeCloseTo(simular(s).fondoJubilacion + ahorroIndexado(s, simular(s)), 6);
+  });
+  it("rangos ordenados", () => {
+    const r = rangos(DEFAULTS, 300);
+    expect(r.indexado.p10).toBeLessThan(r.indexado.p50);
+    expect(r.indexado.p50).toBeLessThan(r.indexado.p90);
+  });
+});
+
+describe("datos guardados con la versión anterior", () => {
+  it("el tipo de afiliado y los ascensos pasan a etapas con el mismo resultado", () => {
+    const viejo = { edadInicio: 25, tipoAfiliado: "dependiente", ingresoInicial: 2500, aumento: { pct: 0.05, cadaAnios: 4 }, ascensos: [{ edad: 20, monto: 9 }, { edad: 35, monto: 4000 }], voluntario: 0.03, lagunas: [{ edad: 40, anios: 2 }] } as const;
+    const s = normalizar(viejo as never);
+    expect(s.etapas.map((e) => [e.edad, e.ingreso])).toEqual([[25, 2500], [35, 4000]]);
+    expect(s.ahorroExtra).toBe(0.03);
+    expect(simular({ ...s, ahorroExtra: 0 }).fondoJubilacion).toBeCloseTo(simular(DEFAULTS).fondoJubilacion, 6);
   });
 });

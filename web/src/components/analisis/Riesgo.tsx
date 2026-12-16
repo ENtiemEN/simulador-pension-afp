@@ -5,7 +5,7 @@ import { useSim } from "@/components/SimProvider";
 import { Info, Linea, Panel, pct, soles } from "@/components/ui";
 import { montecarlo, ResultadoMC } from "@/modelo/montecarlo";
 
-export default function Riesgo() {
+export function Riesgo() {
   const { s } = useSim();
   const [mc, setMc] = useState<ResultadoMC | null>(null);
   useEffect(() => {
@@ -14,7 +14,7 @@ export default function Riesgo() {
   }, [s]);
   if (!mc) return <p className="text-[13px] text-ink-3">Simulando</p>;
   return (
-    <div className="grid gap-3 md:h-full md:grid-cols-[minmax(0,1fr)_300px] md:grid-rows-[minmax(0,1fr)]">
+    <div className="grid gap-3 md:h-full md:grid-cols-[minmax(0,1fr)_236px] md:grid-rows-[minmax(0,1fr)]">
       <Panel
         className="flex h-[420px] min-h-0 flex-col md:h-auto"
         titulo={
@@ -37,14 +37,14 @@ export default function Riesgo() {
           <GraficoAbanico mc={mc} s={s} />
         </div>
       </Panel>
-      <Panel className="flex min-h-0 flex-col">
+      <Panel className="scroll-fino flex min-h-0 flex-col md:overflow-y-auto">
         <div className="text-[13px] text-ink-2">Pensión mensual típica</div>
         <div className="num mb-2 text-[28px] leading-9 font-medium text-accent">{soles(mc.pension.p50)}</div>
         <Linea etiqueta="Mal escenario (1 de cada 10)" valor={soles(mc.pension.p10)} />
         <Linea etiqueta="Buen escenario (1 de cada 10)" valor={soles(mc.pension.p90)} />
         <Linea etiqueta={`Cobrar ${soles(s.pensionMinima)} o más`} valor={pct(mc.probSobreMinima, 0)} />
         <div className="mt-4 text-[12px] text-ink-3">Casos según la pensión mensual</div>
-        <div className="h-[180px] min-h-0 md:h-auto md:max-h-60 md:flex-1">
+        <div className="h-[180px] min-h-0 md:h-auto md:min-h-[110px] md:max-h-60 md:flex-1">
           <Histograma mc={mc} />
         </div>
       </Panel>

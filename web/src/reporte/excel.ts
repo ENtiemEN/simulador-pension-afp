@@ -1,4 +1,5 @@
 import ExcelJS from "exceljs";
+import { NOMBRE_TIPO } from "../components/etapas";
 import { Dato, ESTADO, Reporte } from "./datos";
 
 const FORMATO: Record<Dato["tipo"], string | undefined> = { soles: '"S/" #,##0', pct: "0.00%", anios: '0 "años"', numero: "0", texto: undefined };
@@ -38,7 +39,7 @@ export async function crearExcel(rep: Reporte): Promise<ArrayBuffer> {
   const h = libro.addWorksheet("Resumen", { views: [{ showGridLines: false }] });
   h.columns = [{ width: 44 }, { width: 42 }];
   h.addRow(["Reporte de pensión AFP"]).font = { bold: true, size: 14 };
-  h.addRow([`Escenario: ${rep.nombre}`, rep.fecha]);
+  h.addRow([`Simulación: ${rep.nombre}`, rep.fecha]);
   h.getCell("B2").alignment = { horizontal: "right" };
   const bloque = (titulo: string, datos: Dato[]) => {
     h.addRow([]);
@@ -51,13 +52,16 @@ export async function crearExcel(rep: Reporte): Promise<ArrayBuffer> {
   for (const e of rep.entradas) bloque(e.grupo, e.datos);
   bloque("Cálculo de la tasa real", [{ etiqueta: s.metodoReal === "simple" ? "Tasa de interés menos inflación" : "Fórmula de Fisher", valor: rep.calculoReal, tipo: "texto" }]);
   h.addRow([]);
+  h.addRow(["Análisis"]).font = { bold: true };
+  for (const a of rep.analisis) h.addRow([a]);
+  h.addRow([]);
   for (const a of rep.avisos) h.addRow([a]).font = { italic: true, color: { argb: "FF5E554A" } };
 
   tabla(
     libro,
     "Proyección anual",
-    [["Año", 8, "numero"], ["Edad", 8, "numero"], ["Estado", 20, "texto"], ["Ingreso mensual", 16, "soles"], ["Aporte obligatorio del año", 18, "soles"], ["Aporte voluntario del año", 18, "soles"], ["Interés del año", 16, "soles"], ["Saldo en soles de hoy", 18, "soles"], ["Saldo en soles de ese año", 18, "soles"]],
-    r.filas.map((f) => [f.anio, f.edad, ESTADO[f.estado], f.ingreso, f.aporteObligatorio, f.aporteVoluntario, f.rentabilidad, f.saldo, f.saldoNominal]),
+    [["Año", 8, "numero"], ["Edad", 8, "numero"], ["Trabajo", 16, "texto"], ["Estado", 20, "texto"], ["Meses con ingreso", 12, "numero"], ["Ingreso mensual", 16, "soles"], ["Aporte obligatorio del año", 18, "soles"], ["Aporte voluntario del año", 18, "soles"], ["Interés del año", 16, "soles"], ["Saldo en soles de hoy", 18, "soles"], ["Saldo en soles de ese año", 18, "soles"]],
+    r.filas.map((f) => [f.anio, f.edad, NOMBRE_TIPO[f.tipo], ESTADO[f.estado], f.meses, f.ingreso, f.aporteObligatorio, f.aporteVoluntario, f.rentabilidad, f.saldo, f.saldoNominal]),
   );
   tabla(
     libro,
@@ -66,6 +70,16 @@ export async function crearExcel(rep: Reporte): Promise<ArrayBuffer> {
     r.jubilacion.map((j) => [j.anio, j.edad, j.pensionMensual, 12 * j.pensionMensual, j.saldo]),
   );
 
+  const ix = tabla(
+    libro,
+    "AFP vs indexado",
+    [["Concepto", 52, "texto"], ["AFP", 18, "soles"], ["Fondo indexado", 18, "soles"]],
+    rep.indexado.filas.map((d) => [d.concepto, d.afp, d.indexado]),
+  );
+  ix.addRow([]);
+  for (const n of rep.indexado.notas) ix.addRow([n]).font = { italic: true, color: { argb: "FF5E554A" } };
+
+  if (!rep.comparacion.length) return (await libro.xlsx.writeBuffer()) as ArrayBuffer;
   const c = libro.addWorksheet("Escenarios", { views: [{ state: "frozen", ySplit: 1, xSplit: 1 }] });
   c.columns = [{ width: 32 }, ...rep.comparacion.map(() => ({ width: 18 }))];
   c.addRow(["Indicador", ...rep.comparacion.map((x) => x.nombre)]);

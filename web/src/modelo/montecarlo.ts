@@ -18,9 +18,15 @@ export function rng(semilla: number) {
   };
 }
 
-function normal(u: () => number): number {
+export function normal(u: () => number): number {
   const u1 = Math.max(u(), 1e-12);
   return Math.sqrt(-2 * Math.log(u1)) * Math.cos(2 * Math.PI * u());
+}
+
+/** Rentabilidad lognormal de un año, con media m y desviación sd, para un choque normal z. */
+export function sortear(m: number, sd: number, z: number): number {
+  const sig2 = Math.log(1 + (sd * sd) / ((1 + m) * (1 + m)));
+  return Math.exp(Math.log(1 + m) - sig2 / 2 + Math.sqrt(sig2) * z) - 1;
 }
 
 export interface ResultadoMC {
@@ -36,7 +42,7 @@ export interface ResultadoMC {
 
 export type Percentiles = { p10: number; p25: number; p50: number; p75: number; p90: number; media: number };
 
-function percentiles(v: number[]): Percentiles {
+export function percentiles(v: number[]): Percentiles {
   const o = [...v].sort((a, b) => a - b);
   const q = (p: number) => o[Math.min(o.length - 1, Math.floor(p * o.length))];
   return { p10: q(0.1), p25: q(0.25), p50: q(0.5), p75: q(0.75), p90: q(0.9), media: o.reduce((a, b) => a + b, 0) / o.length };
@@ -55,10 +61,7 @@ export function montecarlo(s: Supuestos, n = 2000, semilla = 2027): ResultadoMC 
     const shocks = new Map<number, number>();
     const gen = (edad: number, f: Fondo) => {
       if (!shocks.has(edad)) shocks.set(edad, normal(u));
-      const m = efectivaDe(s, f);
-      const sd = s.volatilidad[f];
-      const sig2 = Math.log(1 + (sd * sd) / ((1 + m) * (1 + m)));
-      return Math.exp(Math.log(1 + m) - sig2 / 2 + Math.sqrt(sig2) * shocks.get(edad)!) - 1;
+      return sortear(efectivaDe(s, f), s.volatilidad[f], shocks.get(edad)!);
     };
     const r = simular(s, gen);
     pensiones.push(r.pensionMensual);

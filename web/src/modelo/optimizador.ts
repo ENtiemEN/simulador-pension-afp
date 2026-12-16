@@ -19,7 +19,7 @@ export const NOMBRE_OBJETIVO: Record<Objetivo, string> = {
 };
 
 export interface Decision {
-  voluntario: number;
+  ahorroExtra: number;
   fondo: EstrategiaFondo;
   modalidad: Modalidad;
   edadJubilacion: number;
@@ -37,7 +37,7 @@ export interface Candidato extends Decision {
 }
 
 export const OPCIONES = {
-  voluntario: [0, 0.02, 0.05, 0.1],
+  ahorroExtra: [0, 0.02, 0.05, 0.1],
   fondo: [1, 2, 3, "ciclo"] as EstrategiaFondo[],
   modalidad: ["retiro-programado", "renta-vitalicia", "retiro-95"] as Modalidad[],
   edadJubilacion: [65, 67, 70],
@@ -46,7 +46,8 @@ export const OPCIONES = {
 export function aplicar(s: Supuestos, d: Decision): Supuestos {
   return {
     ...s,
-    voluntario: d.voluntario,
+    ahorroExtra: d.ahorroExtra,
+    destinoExtra: "afp",
     fondo: d.fondo,
     modalidad: d.modalidad,
     edadJubilacion: d.edadJubilacion,
@@ -55,12 +56,12 @@ export function aplicar(s: Supuestos, d: Decision): Supuestos {
 
 export function optimizar(s: Supuestos, objetivo: Objetivo): Candidato[] {
   const out: Candidato[] = [];
-    for (const voluntario of OPCIONES.voluntario)
+    for (const ahorroExtra of OPCIONES.ahorroExtra)
       for (const fondo of OPCIONES.fondo)
         for (const modalidad of OPCIONES.modalidad)
           for (const edadJubilacion of OPCIONES.edadJubilacion) {
             if (edadJubilacion <= s.edadInicio || edadJubilacion >= s.edadMuerte) continue;
-            const d: Decision = { voluntario, fondo, modalidad, edadJubilacion };
+            const d: Decision = { ahorroExtra, fondo, modalidad, edadJubilacion };
             const r = simular(aplicar(s, d));
             const puesto = r.totalAportado + s.saldoInicial;
             out.push({

@@ -1,4 +1,4 @@
-import { DEFAULTS, Supuestos } from "../modelo/parametros";
+import { DEFAULTS, etapa, Supuestos } from "../modelo/parametros";
 
 export interface Escenario {
   id: string;
@@ -7,7 +7,10 @@ export interface Escenario {
   s: Supuestos;
 }
 
-/** Los tres modelos de referencia. Valores ilustrativos: sirven de punto de partida, no son una predicción. */
+const lento = { pct: 0.03, cadaAnios: 5 };
+const rapido = { pct: 0.06, cadaAnios: 3 };
+
+/** Plantillas: puntos de partida con valores ilustrativos, no predicciones. */
 export const PRESETS: Escenario[] = [
   {
     id: "basico",
@@ -15,9 +18,7 @@ export const PRESETS: Escenario[] = [
     desc: "Sueldo bajo, dos lagunas y Fondo 1",
     s: {
       ...DEFAULTS,
-      ingresoInicial: 1500,
-      aumento: { pct: 0.03, cadaAnios: 5 },
-      ascensos: [],
+      etapas: [etapa({ edad: 25, ingreso: 1500, aumento: lento })],
       lagunas: [
         { edad: 30, anios: 2 },
         { edad: 45, anios: 3 },
@@ -35,16 +36,9 @@ export const PRESETS: Escenario[] = [
     desc: "Dos ascensos, sin lagunas y Fondo 3",
     s: {
       ...DEFAULTS,
-      ingresoInicial: 4000,
-      aumento: { pct: 0.06, cadaAnios: 3 },
-      ascensos: [
-        { edad: 32, monto: 7000 },
-        { edad: 42, monto: 11000 },
-      ],
+      etapas: [etapa({ edad: 25, ingreso: 4000, aumento: rapido }), etapa({ edad: 32, ingreso: 7000, aumento: rapido }), etapa({ edad: 42, ingreso: 11000, aumento: rapido })],
       lagunas: [],
       fondo: 3,
     },
   },
 ];
-
-export const PRESET_INICIAL = PRESETS[1];

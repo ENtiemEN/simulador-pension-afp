@@ -31,8 +31,8 @@ const PASOS: { titulo: string; tex: string; texto: string }[] = [
   },
   {
     titulo: "Ingreso y aporte",
-    tex: String.raw`W_x = W_0(1+g)^{\lfloor (x-x_0)/N\rfloor},\quad A_m=(\tau+v)\,W_x`,
-    texto: "El ingreso sube g cada N años desde el inicio o desde el último ascenso. τ es 10 % para dependientes y de 2 % a 5 % para independientes; v es el aporte voluntario.",
+    tex: String.raw`W_x = W_e(1+g)^{\lfloor (x-x_e)/N\rfloor},\quad A_m=\tau_e\,W_x+v\,W_x`,
+    texto: "Cada etapa e tiene su ingreso, que sube g cada N años. τ es 10 % en planilla, de 2 % a 5 % por honorarios y 0 % con dividendos. Un empresario con sueldo aporta 10 % de ese sueldo, no de toda su ganancia. v es el ahorro extra.",
   },
   {
     titulo: "Renta vitalicia",
@@ -55,6 +55,11 @@ const PASOS: { titulo: string; tex: string; texto: string }[] = [
     texto: "FC son los aportes (negativos) y los cobros (positivos) de cada año, en soles reales. k es la tasa de descuento.",
   },
   {
+    titulo: "Fondo indexado",
+    tex: String.raw`R=(1+r_{USD})(1+d)(1-c)-1,\qquad I=t\,(F-K)`,
+    texto: "d es la subida anual del dólar y c, la comisión. A R se le resta la inflación con el mismo método que a la AFP. El impuesto I grava la ganancia sobre lo invertido (K). Los dos fondos se pasan a ingreso mensual con la misma tasa y hasta la misma edad.",
+  },
+  {
     titulo: "Monte Carlo",
     tex: String.raw`\ln(1+R_t)\sim\mathcal N\!\left(\ln(1+\bar r)-\tfrac{\sigma^2}{2},\ \sigma^2\right)`,
     texto: "Cada año se sortea la rentabilidad. Se repite 1,500 veces y se leen los percentiles 10, 50 y 90.",
@@ -64,11 +69,14 @@ const PASOS: { titulo: string; tex: string; texto: string }[] = [
 const LIMITACIONES = [
   "La tasa de interés, la inflación y la comisión son constantes en toda la proyección. Solo la pestaña Riesgo hace variar el interés.",
   "La mortalidad es aproximada (Gompertz) y está calibrada para un hombre de 65 años. Una mujer vive más en promedio, así que su pensión sería algo menor.",
-  "Un ascenso o aumento no se retrasa por una laguna: el calendario de aumentos sigue corriendo.",
+  "Las lagunas no retrasan los aumentos ni las etapas: el calendario sigue corriendo.",
+  "Del negocio solo se modelan la forma de pago, el capital inicial y los meses sin ingreso. No se incluyen su venta, su crecimiento propio ni el riesgo de cierre.",
+  "El fondo indexado supone invertir cada mes sin falta. No incluye la comisión del bróker ni el costo de cambiar soles a dólares, y el impuesto es una sola tasa, no la escala completa.",
+  "Los rangos de la AFP y del fondo indexado se sortean por separado: no indican con qué probabilidad uno supera al otro.",
   "La pensión mínima solo se aplica con 240 aportes. No se modelan los montos proporcionales de 120 a 239 aportes.",
   "No se descuentan la prima del seguro (1.37 % del sueldo) ni los impuestos: no salen del fondo.",
   "No se incluyen la pensión de sobrevivencia para familiares, el aporte por consumo de la Ley 32123 ni los retiros extraordinarios.",
-  "Para independientes mayores de 55 años el aporte no es obligatorio; el simulador no lo distingue.",
+  "La norma no obliga a afiliarse a los mayores de 55 años (DS 189-2025-EF, art. 19.4). El simulador supone una persona que ya está afiliada y sigue aportando.",
 ];
 
 type Vista = "formulas" | "fuentes" | "limites";

@@ -1,37 +1,26 @@
 "use client";
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { Plus, Trash2 } from "lucide-react";
 import { GraficoComparar, SERIES } from "@/components/Graficos";
 import { PRESETS } from "@/components/presets";
-import { useSim } from "@/components/SimProvider";
+import { ACTUAL, copiaGuardada, MAX_COMPARAR, useSim } from "@/components/SimProvider";
 import { boton, miles, Panel } from "@/components/ui";
 import { columna, texto } from "@/reporte/datos";
 
-const MAX = SERIES.length;
-const ACTUAL = "actual";
-
 export default function Escenarios() {
-  const { s, modificado, guardados, guardar, borrar, cargar, cargarPreset } = useSim();
+  const { s, nombre, guardados, elegidos, comparar, guardar, borrar, cargar, alternar } = useSim();
   const router = useRouter();
-  const [nombre, setNombre] = useState("");
-  // Cada casilla ocupada conserva su color aunque se quiten otros escenarios.
-  const [casillas, setCasillas] = useState<(string | null)[]>([...PRESETS.map((p) => p.id), ACTUAL]);
-
-  const todos = useMemo(() => [...PRESETS, ...(modificado ? [{ id: ACTUAL, nombre: "Personalizado", desc: "El del simulador", s }] : []), ...guardados], [s, modificado, guardados]);
-  const series = useMemo(
-    () =>
-      casillas.flatMap((id, k) => {
-        const e = todos.find((x) => x.id === id);
-        return e ? [{ ...columna(e.nombre, e.s), id: e.id, color: SERIES[k] }] : [];
-      }),
-    [casillas, todos],
-  );
-  const libre = casillas.findIndex((id) => id === null || !todos.some((x) => x.id === id));
-  const alternar = (id: string) => setCasillas((c) => (c.includes(id) ? c.map((x) => (x === id ? null : x)) : libre < 0 ? c : c.map((x, k) => (k === libre ? id : x))));
+  const series = useMemo(() => elegidos.map((e) => ({ ...columna(e.nombre, e.s), id: e.id, color: SERIES[e.casilla] })), [elegidos]);
+  const lleno = !comparar.includes(null);
+  const copia = copiaGuardada({ s, nombre, guardados });
+  const grupos = [
+    { titulo: "Sus casos", casos: [{ id: ACTUAL, nombre, desc: copia ? "Abierto en el simulador, guardado" : "Abierto en el simulador, sin guardar", s }, ...guardados.filter((g) => g.id !== copia?.id)] },
+    { titulo: "Plantillas de ejemplo", casos: PRESETS },
+  ];
   const abrir = (id: string) => {
-    if (PRESETS.some((p) => p.id === id)) cargarPreset(id);
-    else if (id !== ACTUAL) cargar(todos.find((x) => x.id === id)!.s);
+    const x = elegidos.find((e) => e.id === id)!;
+    if (id !== ACTUAL) cargar(x.s, x.nombre);
     router.push("/");
   };
   const mejor = (i: number) => Math.max(...series.map((x) => Number(x.valores[i].valor)));
@@ -39,52 +28,39 @@ export default function Escenarios() {
   return (
     <div className="flex flex-col gap-3 p-4 md:grid md:h-full md:grid-cols-[260px_minmax(0,1fr)] md:grid-rows-[minmax(0,1fr)]">
       <h1 className="sr-only">Comparación de escenarios</h1>
-      <Panel titulo="Escenarios" nota={`${series.length} de ${MAX}`} className="flex min-h-0 flex-col">
-        <div className="scroll-fino -mx-2 min-h-0 flex-1 space-y-1 overflow-y-auto">
-          {todos.map((e) => {
-            const k = casillas.indexOf(e.id);
-            const activo = k >= 0;
-            return (
-              <div key={e.id} className="flex items-center rounded-lg hover:bg-raised/60">
-                <label className={`flex min-w-0 flex-1 items-center gap-3 px-2 py-2 ${!activo && libre < 0 ? "opacity-50" : "cursor-pointer"}`}>
-                  <input type="checkbox" checked={activo} disabled={!activo && libre < 0} onChange={() => alternar(e.id)} className="h-4 w-4 shrink-0" style={{ accentColor: activo ? SERIES[k] : undefined }} />
-                  <span className="min-w-0">
-                    <span className="block truncate text-[13px] text-ink">{e.nombre}</span>
-                    <span className="block text-[12px] leading-4 text-ink-3">{e.desc}</span>
-                  </span>
-                </label>
-                {guardados.some((g) => g.id === e.id) && (
-                  <button type="button" aria-label={`Borrar ${e.nombre}`} title="Borrar" onClick={() => borrar(e.id)} className={boton.icono}>
-                    <Trash2 size={16} strokeWidth={1.5} />
-                  </button>
-                )}
-              </div>
-            );
-          })}
-          {!modificado && <p className="px-2 pt-2 text-[12px] leading-4 text-ink-3">Al cambiar un dato en el simulador, su escenario aparece aquí para compararlo</p>}
+      <Panel titulo="Comparar" nota={`${comparar.filter(Boolean).length} de ${MAX_COMPARAR}`} className="flex min-h-0 flex-col">
+        <div className="scroll-fino -mx-2 min-h-0 flex-1 overflow-y-auto">
+          {grupos.map((g) => (
+            <div key={g.titulo} className="mb-4">
+              <h3 className="px-2 pb-1 text-[12px] text-ink-3">{g.titulo}</h3>
+              {g.casos.map((e) => {
+                const k = comparar.indexOf(e.id);
+                const activo = k >= 0;
+                return (
+                  <div key={e.id} className="flex items-center rounded-lg hover:bg-raised/60">
+                    <label className={`flex min-w-0 flex-1 items-center gap-3 px-2 py-2 ${!activo && lleno ? "opacity-50" : "cursor-pointer"}`}>
+                      <input type="checkbox" aria-label={`Comparar ${e.nombre}`} checked={activo} disabled={!activo && lleno} onChange={() => alternar(e.id)} className="h-4 w-4 shrink-0" style={{ accentColor: activo ? SERIES[k] : undefined }} />
+                      <span className="min-w-0">
+                        <span className="block truncate text-[13px] text-ink">{e.nombre}</span>
+                        <span className="block text-[12px] leading-4 text-ink-3">{e.desc}</span>
+                      </span>
+                    </label>
+                    {guardados.some((x) => x.id === e.id) && (
+                      <button type="button" aria-label={`Borrar ${e.nombre}`} title="Borrar" onClick={() => borrar(e.id)} className={boton.icono}>
+                        <Trash2 size={16} strokeWidth={1.5} />
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          ))}
         </div>
-        <form
-          className="mt-3 flex gap-2 border-t border-line pt-3"
-          onSubmit={(ev) => {
-            ev.preventDefault();
-            const g = guardar(nombre.trim() || `Escenario ${guardados.length + 1}`);
-            if (libre >= 0) setCasillas((c) => c.map((x, k) => (k === libre ? g.id : x)));
-            setNombre("");
-          }}
-        >
-          <input
-            value={nombre}
-            maxLength={30}
-            onChange={(e) => setNombre(e.target.value)}
-            aria-label="Nombre para guardar el escenario del simulador"
-            placeholder="Nombre"
-            className="h-9 min-w-0 flex-1 rounded-lg border border-line-2 bg-surface px-3 text-[13px] placeholder:text-ink-3 focus:border-accent focus-visible:outline-none"
-          />
-          <button type="submit" title="Guardar el escenario del simulador" className={boton.secundario}>
-            <Plus size={16} strokeWidth={1.5} />
-            Guardar
-          </button>
-        </form>
+        <button type="button" disabled={!!copia} onClick={guardar} className={`${boton.secundario} mt-3 w-full shrink-0`}>
+          <Plus size={16} strokeWidth={1.5} />
+          Guardar mi simulación
+        </button>
+        <p className="mt-2 shrink-0 text-[12px] leading-4 text-ink-3">Guárdela, cambie algo en el simulador y compare las dos versiones aquí</p>
       </Panel>
 
       <div className="flex min-h-0 min-w-0 flex-col gap-3">
@@ -111,6 +87,11 @@ export default function Escenarios() {
               </tr>
             </thead>
             <tbody>
+              {series.length === 0 && (
+                <tr>
+                  <td className="px-4 py-6 text-ink-3">Elija al menos un caso de la lista</td>
+                </tr>
+              )}
               {series[0]?.valores.map((d, i) => (
                 <tr key={d.etiqueta} className="border-b border-line last:border-0 hover:bg-paper">
                   <th scope="row" className="px-4 py-1.5 text-left font-normal text-ink-2">

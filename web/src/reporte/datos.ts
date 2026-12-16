@@ -1,11 +1,13 @@
 /** Un único origen para la vista previa, el PDF y el Excel: las cifras siempre coinciden. */
 import type { Estado, Resultado } from "../modelo/motor";
 import { simular } from "../modelo/motor";
-import type { Supuestos } from "../modelo/parametros";
-import { PRESETS } from "../components/presets";
+import type { Etapa, Supuestos } from "../modelo/parametros";
+import { diagnosticar } from "../modelo/diagnostico";
+import { ahorroIndexado, comparar, tasasIndexado } from "../modelo/inversion";
+import { NOMBRE_TIPO } from "../components/etapas";
 import { anios, pct, soles } from "../components/formato";
 
-export const ESTADO: Record<Estado, string> = { aporta: "Aporta", laguna: "Laguna", completo: "Sin nuevos aportes", "sin-obligacion": "Sin obligación" };
+export const ESTADO: Record<Estado, string> = { aporta: "Aporta", laguna: "Laguna", completo: "Sin nuevos aportes", "sin-obligacion": "Sin aporte", "sin-ingreso": "Sin ingreso" };
 export const MODALIDAD: Record<Supuestos["modalidad"], string> = { "retiro-programado": "Retiro programado", "renta-vitalicia": "Renta vitalicia", "retiro-95": "Retiro del 95.5 %" };
 
 export interface Dato {
@@ -30,7 +32,30 @@ export interface Reporte {
   entradas: { grupo: string; datos: Dato[] }[];
   calculoReal: string;
   avisos: string[];
-  comparacion: Columna[];
+  analisis: string[];
+  indexado: { indice: string; filas: { concepto: string; afp: number; indexado: number }[]; notas: string[] };
+  comparacion: Columna[]; // vacía si no se eligió otro caso
+}
+
+export interface DatosExportar {
+  s: Supuestos;
+  nombre: string;
+  elegidos: { id: string; nombre: string; s: Supuestos }[];
+}
+
+const PAGO: Record<Etapa["pago"], string> = { sueldo: "sueldo en planilla", honorarios: "honorarios", dividendos: "dividendos" };
+const INDICE = { global: "Acciones globales (MSCI ACWI)", sp500: "S&P 500", propio: "Valores propios" };
+
+/** Una etapa en una línea: "S/ 9,000, +5.00 % cada 4 años, se paga con dividendos". */
+export function describirEtapa(e: Etapa): string {
+  const partes = [soles(e.ingreso)];
+  if (e.aumento.pct > 0) partes.push(`+${pct(e.aumento.pct, 2)} cada ${anios(e.aumento.cadaAnios)}`);
+  if (e.tipo === "empresario") {
+    partes.push(`se paga con ${PAGO[e.pago]}${e.pago === "sueldo" ? ` de ${soles(Math.min(e.sueldoPlanilla, e.ingreso))}` : ""}`);
+    if (e.capital > 0) partes.push(`capital de ${soles(e.capital)}`);
+    if (e.mesesSinIngreso > 0) partes.push(`${e.mesesSinIngreso} meses sin ingreso`);
+  }
+  return partes.join(", ");
 }
 
 export const texto = (d: Dato): string =>
@@ -49,7 +74,8 @@ export function filasComparacion(s: Supuestos, r: Resultado): Dato[] {
     S("Fondo acumulado al jubilarse", r.fondoJubilacion),
     S("Total aportado", r.totalAportado),
     S("Intereses ganados", r.fondoJubilacion - r.totalAportado - s.saldoInicial),
-    S("Ingreso mensual inicial", s.ingresoInicial),
+    T("Carrera", [...new Set(r.filas.map((f) => NOMBRE_TIPO[f.tipo]))].join(", ")),
+    S("Ingreso mensual inicial", s.etapas[0].ingreso),
     S("Último ingreso mensual", r.ultimoIngreso),
     P("Pensión / último ingreso", r.tasaReemplazo),
     A("Años de aporte", r.anios.aporta),
@@ -65,7 +91,7 @@ export const columna = (nombre: string, s: Supuestos): Columna => {
   return { nombre, s, r, valores: filasComparacion(s, r) };
 };
 
-export function armarReporte({ s, nombre, modificado }: { s: Supuestos; nombre: string; modificado: boolean }, fecha: string): Reporte {
+export function armarReporte({ s, nombre, elegidos }: DatosExportar, fecha: string): Reporte {
   const r = simular(s);
   const t = r.tasas;
   const es95 = s.modalidad === "retiro-95";
@@ -84,6 +110,12 @@ export function armarReporte({ s, nombre, modificado }: { s: Supuestos; nombre: 
     S("Herencia", r.herencia),
   ];
   if (es95) resultados.splice(2, 0, S("Pago único (95.5 %)", r.pagoUnico));
+  const aparte = ahorroIndexado(s, r);
+  if (aparte > 0) resultados.push(S("Además, en el fondo indexado (sin impuesto)", aparte));
+  const c = comparar(s);
+  const extra = `ahorro extra de ${pct(c.ahorro.pct, 0)}`;
+  const ix = tasasIndexado(s);
+  const otros = elegidos.filter((e) => e.id !== "actual");
   return {
     nombre,
     fecha,
@@ -92,13 +124,12 @@ export function armarReporte({ s, nombre, modificado }: { s: Supuestos; nombre: 
     resultados,
     entradas: [
       {
-        grupo: "Trabajo",
+        grupo: "Carrera",
         datos: [
-          T("Tipo de afiliado", s.tipoAfiliado === "dependiente" ? "Dependiente (aporta 10 %)" : "Independiente (2 % a 5 % por ley)"),
           A("Edad de inicio", s.edadInicio),
-          S("Ingreso mensual inicial", s.ingresoInicial),
-          T("Aumento periódico", s.aumento.pct > 0 ? `${pct(s.aumento.pct, 2)} real cada ${anios(s.aumento.cadaAnios)}` : "Ninguno"),
-          T("Ascensos", s.ascensos.length ? s.ascensos.map((a) => `${a.edad} años: ${soles(a.monto)}`).join("; ") : "Ninguno"),
+          ...s.etapas
+            .filter((e, i) => i === 0 || (e.edad > s.edadInicio && e.edad < s.edadJubilacion))
+            .map((e, i) => T(`Desde los ${i === 0 ? s.edadInicio : e.edad}: ${NOMBRE_TIPO[e.tipo].toLowerCase()}`, describirEtapa(e))),
         ],
       },
       {
@@ -107,7 +138,8 @@ export function armarReporte({ s, nombre, modificado }: { s: Supuestos; nombre: 
           A("Años de aporte", r.anios.aporta),
           A("Años de laguna", r.anios.laguna),
           T("Lagunas", s.lagunas.length ? s.lagunas.map((l) => `desde los ${l.edad}, ${anios(l.anios)}`).join("; ") : "Ninguna"),
-          P("Aporte voluntario", s.voluntario),
+          P("Ahorro extra", s.ahorroExtra),
+          ...(s.ahorroExtra > 0 ? [T("Destino del ahorro extra", s.destinoExtra === "afp" ? "La AFP" : "Fondo indexado")] : []),
           S("Saldo actual", s.saldoInicial),
           A("Años ya aportados", s.aniosAportadosPrevios),
         ],
@@ -136,6 +168,22 @@ export function armarReporte({ s, nombre, modificado }: { s: Supuestos; nombre: 
     ],
     calculoReal: s.metodoReal === "simple" ? `${pct(t.efectiva, 2)} - ${pct(s.inflacion, 2)} = ${pct(t.real, 2)}` : `(1 + ${pct(t.efectiva, 2)}) / (1 + ${pct(s.inflacion, 2)}) - 1 = ${pct(t.real, 2)}`,
     avisos,
-    comparacion: [...PRESETS.map((p) => columna(p.nombre, p.s)), ...(modificado ? [columna(nombre, s)] : [])],
+    analisis: diagnosticar(s, r).map((h) => h.texto),
+    indexado: {
+      indice: INDICE[s.indexado.indice],
+      filas: [
+        { concepto: `El mismo dinero: fondo a los ${s.edadJubilacion}`, afp: c.mismoDinero.afp.fondo, indexado: c.mismoDinero.indexado.fondo },
+        { concepto: `El mismo dinero: ingreso mensual hasta los ${s.edadMuerte}`, afp: c.mismoDinero.afp.mensual, indexado: c.mismoDinero.indexado.mensual },
+        { concepto: `Con ${extra}: fondo total`, afp: c.ahorro.afp.fondo, indexado: c.ahorro.indexado.fondo },
+        { concepto: `Con ${extra}: ingreso mensual`, afp: c.ahorro.afp.mensual, indexado: c.ahorro.indexado.mensual },
+      ],
+      notas: [
+        `${INDICE[s.indexado.indice]}: ${pct(s.indexado.rentUSD, 2)} anual en dólares, ${pct(ix.real, 2)} real en soles después de comisión, con impuesto de ${pct(s.indexado.impuesto, 0)} sobre la ganancia.`,
+        "El mismo dinero es una comparación teórica: por ley, el aporte obligatorio no se puede desviar. En el ahorro extra, la columna del indexado suma la AFP obligatoria.",
+        ...(c.ahorro.esEjemplo ? ["El ahorro extra es un ejemplo: esta simulación no lo tiene."] : []),
+        ...c.capital.map((k) => `Los ${soles(k.monto)} puestos a los ${k.edad} para el negocio valdrían ${soles(k.valor)} a los ${s.edadJubilacion} en el fondo indexado.`),
+      ],
+    },
+    comparacion: otros.length ? elegidos.map((e) => columna(e.nombre, e.s)) : [],
   };
 }

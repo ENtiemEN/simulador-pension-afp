@@ -4,7 +4,7 @@ import { ArrowRight } from "lucide-react";
 import { MODALIDAD } from "@/reporte/datos";
 import { Supuestos } from "@/modelo/parametros";
 import { aplicar, Candidato, NOMBRE_OBJETIVO, Objetivo, optimizar } from "@/modelo/optimizador";
-import { boton, miles, Panel, pct, soles } from "./ui";
+import { boton, miles, Panel, pct, soles } from "@/components/ui";
 
 const CORTO: Record<Objetivo, string> = { pension: "Pensión", pensionSegura: "En mal escenario", eficiencia: "Cobrado / aportado", totalCobrado: "Total cobrado", van: "VAN", tir: "TIR" };
 const txtFondo = (f: Candidato["fondo"]) => (f === "ciclo" ? "Por edad" : `Fondo ${f}`);
@@ -18,7 +18,7 @@ const EXPLICA: Record<Objetivo, string> = {
   tir: "Rentabilidad anual implícita de los aportes",
 };
 
-export function Optimizador({ s, onCargar }: { s: Supuestos; onCargar: (s: Supuestos) => void }) {
+export function QueConviene({ s, onCargar }: { s: Supuestos; onCargar: (s: Supuestos) => void }) {
   const [objetivo, setObjetivo] = useState<Objetivo>("pensionSegura");
   const [lista, setLista] = useState<Candidato[] | null>(null);
   const [calculando, setCalculando] = useState(false);
@@ -37,8 +37,8 @@ export function Optimizador({ s, onCargar }: { s: Supuestos; onCargar: (s: Supue
     objetivo === "pensionSegura" ? soles(c.pensionP10 ?? 0) : objetivo === "eficiencia" ? `${c.eficiencia.toFixed(2)}×` : objetivo === "van" ? miles(c.van) : objetivo === "tir" ? (c.tir === null ? "—" : pct(c.tir, 2)) : objetivo === "totalCobrado" ? miles(c.totalCobrado) : soles(c.pension);
 
   return (
-    <div className="grid gap-3 md:h-full md:grid-cols-[260px_minmax(0,1fr)] md:grid-rows-[minmax(0,1fr)]">
-      <Panel titulo="Ordenar por" className="scroll-fino min-h-0 overflow-y-auto">
+    <div className="grid gap-3 md:h-full md:grid-cols-[minmax(0,1fr)_236px] md:grid-rows-[minmax(0,1fr)]">
+      <Panel titulo="Ordenar por" className="md:order-last scroll-fino min-h-0 overflow-y-auto">
         <div role="radiogroup" aria-label="Ordenar por" className="-mx-2 space-y-1">
           {(Object.keys(NOMBRE_OBJETIVO) as Objetivo[]).map((k) => {
             const activo = objetivo === k;
@@ -58,34 +58,33 @@ export function Optimizador({ s, onCargar }: { s: Supuestos; onCargar: (s: Supue
           })}
         </div>
         <p className="mt-4 text-[12px] leading-[18px] text-ink-3">{EXPLICA[objetivo]}</p>
-        <p className="mt-2 text-[12px] leading-[18px] text-ink-3">Combina aporte voluntario, fondo, forma de cobro y edad de jubilación. El resto de datos no cambia</p>
+        <p className="mt-2 text-[12px] leading-[18px] text-ink-3">Combina ahorro extra en la AFP, fondo, forma de cobro y edad de jubilación. El resto de datos no cambia</p>
       </Panel>
       <div tabIndex={0} aria-label="Combinaciones" className={`scroll-fino min-h-0 min-w-0 overflow-auto rounded-xl border border-line bg-surface transition-opacity duration-150 ${calculando ? "opacity-50" : ""}`}>
         <table className="w-full text-[13px]">
           <thead className="sticky top-0 bg-surface shadow-[0_1px_0_var(--line-2)]">
             <tr className="text-[12px] text-ink-3">
-              {["N.º", "Voluntario", "Fondo", "Forma de cobro", "Jubilación"].map((x) => (
-                <th key={x} scope="col" className="px-4 py-3 text-left font-normal whitespace-nowrap">
+              {["Extra", "Fondo", "Forma de cobro", "Se jubila"].map((x) => (
+                <th key={x} scope="col" className="px-2 py-2.5 text-left font-normal whitespace-nowrap">
                   {x}
                 </th>
               ))}
-              {objetivo !== "pension" && <th className="px-4 py-3 text-right font-normal whitespace-nowrap">{CORTO[objetivo]}</th>}
-              <th className="px-4 py-3 text-right font-normal whitespace-nowrap">Pensión mensual</th>
+              {objetivo !== "pension" && <th className="px-2 py-2.5 text-right font-normal whitespace-nowrap">{CORTO[objetivo]}</th>}
+              <th className={`px-2 py-2.5 text-right font-normal whitespace-nowrap ${objetivo === "pension" ? "" : "hidden 2xl:table-cell"}`}>Pensión mensual</th>
               <td />
             </tr>
           </thead>
           <tbody>
             {lista?.map((c, i) => (
               <tr key={i} className="border-b border-line last:border-0 hover:bg-paper">
-                <td className="num px-4 py-2 text-ink-3">{i + 1}</td>
-                <td className="num px-4 py-2">{c.voluntario === 0 ? "–" : pct(c.voluntario, 0)}</td>
-                <td className="px-4 py-2 whitespace-nowrap">{txtFondo(c.fondo)}</td>
-                <td className="px-4 py-2 whitespace-nowrap">{MODALIDAD[c.modalidad]}</td>
-                <td className="num px-4 py-2 whitespace-nowrap">{c.edadJubilacion} años</td>
-                {objetivo !== "pension" && <td className={`num px-4 py-2 text-right font-medium whitespace-nowrap ${i === 0 ? "text-accent" : ""}`}>{valor(c)}</td>}
-                <td className={`num px-4 py-2 text-right whitespace-nowrap ${objetivo === "pension" ? `font-medium ${i === 0 ? "text-accent" : ""}` : "text-ink-2"}`}>{soles(c.pension)}</td>
+                <td className="num px-2 py-1.5">{c.ahorroExtra === 0 ? "–" : pct(c.ahorroExtra, 0)}</td>
+                <td className="px-2 py-1.5 whitespace-nowrap">{txtFondo(c.fondo)}</td>
+                <td className="px-2 py-1.5 whitespace-nowrap">{MODALIDAD[c.modalidad]}</td>
+                <td className="num px-2 py-1.5 whitespace-nowrap">{c.edadJubilacion} años</td>
+                {objetivo !== "pension" && <td className={`num px-2 py-1.5 text-right font-medium whitespace-nowrap ${i === 0 ? "text-accent" : ""}`}>{valor(c)}</td>}
+                <td className={`num px-2 py-1.5 text-right whitespace-nowrap ${objetivo === "pension" ? `font-medium ${i === 0 ? "text-accent" : ""}` : "hidden text-ink-2 2xl:table-cell"}`}>{soles(c.pension)}</td>
                 <td className="px-2 py-1 text-right">
-                  <button type="button" onClick={() => onCargar(aplicar(s, c))} aria-label={`Abrir la combinación ${i + 1} en el simulador`} title="Abrir en el simulador" className={`${boton.icono} h-8!`}>
+                  <button type="button" onClick={() => onCargar(aplicar(s, c))} aria-label={`Aplicar la combinación ${i + 1}`} title="Aplicar a mi simulación" className={`${boton.icono} h-8!`}>
                     <ArrowRight size={16} strokeWidth={1.5} />
                   </button>
                 </td>

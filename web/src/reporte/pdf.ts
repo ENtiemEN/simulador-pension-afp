@@ -1,5 +1,6 @@
 import { jsPDF } from "jspdf";
 import { autoTable } from "jspdf-autotable";
+import { NOMBRE_TIPO } from "../components/etapas";
 import * as f from "../components/formato";
 import { Dato, ESTADO, Reporte, texto as textoDe } from "./datos";
 
@@ -71,6 +72,7 @@ export function crearPdf(rep: Reporte): ArrayBuffer {
       doc.text(l, M, y);
       y += l.length * 4.2 + 1.5;
     }
+    return y;
   };
   const base = {
     theme: "plain" as const,
@@ -82,7 +84,7 @@ export function crearPdf(rep: Reporte): ArrayBuffer {
   // Página 1: resultado, gráfico y datos ingresados
   doc.setFont("helvetica", "bold").setFontSize(16).setTextColor(...TINTA).text("Reporte de pensión AFP", M, 20);
   doc.setFont("helvetica", "normal").setFontSize(9).setTextColor(...GRIS);
-  doc.text(`Escenario: ${rep.nombre}`, M, 26);
+  doc.text(`Simulación: ${rep.nombre}`, M, 26);
   doc.text(rep.fecha, 210 - M, 26, { align: "right" });
 
   const claves = [rep.resultados[0], rep.resultados[1], rep.resultados.find((d) => d.etiqueta.startsWith("Fondo acumulado"))!];
@@ -112,22 +114,50 @@ export function crearPdf(rep: Reporte): ArrayBuffer {
       startY: 129,
       margin: m.margin,
       styles: { ...base.styles, fontSize: 8 },
-      columnStyles: { 1: { halign: "right" } },
+      columnStyles: { 0: { cellWidth: 38 }, 1: { halign: "right" } },
       body: m.grupos.flatMap((g) => [[{ content: g.grupo, colSpan: 2, styles: { fontStyle: "bold" as const, fillColor: FONDO } }], ...g.datos.map((d) => [d.etiqueta, texto(d)])]),
     });
     abajo = Math.max(abajo, fin());
   }
+  const altoAvisos = rep.avisos.length * 6;
+  if (abajo + 8 + altoAvisos > 280) {
+    doc.addPage();
+    abajo = 12;
+  }
   parrafos(rep.avisos, abajo + 8);
 
-  // Página 2: detalle, comparación y método
+  // Detalle, análisis, comparaciones y método
   doc.addPage();
   titulo("Resultados", 20);
   autoTable(doc, { ...base, startY: 23, columnStyles: { 1: { halign: "right" } }, body: rep.resultados.map((d) => [d.etiqueta, texto(d)]) });
 
   let y = fin() + 10;
-  titulo("Comparación de escenarios", y);
-  const cols = rep.comparacion;
+  const salto = (alto: number) => {
+    if (y + alto < 279) return;
+    doc.addPage();
+    y = 20;
+  };
+  titulo("Análisis", y);
+  y = parrafos(rep.analisis, y + 6) + 5;
+
+  salto(75);
+  titulo("AFP frente a fondo indexado", y);
   autoTable(doc, {
+    ...base,
+    startY: y + 3,
+    head: [["", "AFP", "Fondo indexado"]],
+    body: rep.indexado.filas.map((d) => [d.concepto, soles(d.afp), soles(d.indexado)]),
+    didParseCell: (c) => {
+      if (c.column.index > 0) c.cell.styles.halign = "right";
+    },
+  });
+  y = parrafos(rep.indexado.notas, fin() + 6) + 5;
+
+  const cols = rep.comparacion;
+  if (cols.length) {
+    salto(100);
+    titulo("Comparación de escenarios", y);
+    autoTable(doc, {
     ...base,
     startY: y + 3,
     head: [["", ...cols.map((c) => c.nombre)]],
@@ -136,14 +166,15 @@ export function crearPdf(rep: Reporte): ArrayBuffer {
       if (c.column.index > 0) c.cell.styles.halign = "right";
       if (c.section === "body" && cols[c.column.index - 1]?.nombre === rep.nombre) c.cell.styles.textColor = VERDE;
     },
-  });
+    });
+    y = fin() + 10;
+  }
 
-  y = fin() + 10;
+  salto(40);
   titulo("Cómo se calculó", y);
   const notas = [
     `Tasa real (${s.metodoReal === "simple" ? "tasa de interés menos inflación" : "fórmula de Fisher"}): ${plano(rep.calculoReal)}. Después de la comisión de ${pct(s.comision, 2)}: ${pct(r.tasas.neta, 2)}.`,
     "Cada mes, el saldo anterior gana la tasa real neta y se suma el aporte. Al jubilarse, el fondo se convierte en pensión según la forma de cobro y la esperanza de vida.",
-    "Los escenarios básico, intermedio y optimista son ejemplos de referencia con valores ilustrativos.",
   ];
   parrafos(notas, y + 6);
 
@@ -155,13 +186,13 @@ export function crearPdf(rep: Reporte): ArrayBuffer {
     ...base,
     startY: 23,
     styles: { ...base.styles, fontSize: 8, cellPadding: { top: 0.8, bottom: 0.8, left: 1.5, right: 1.5 } },
-    head: [["Edad", "Estado", "Ingreso mensual", "Aporte del año", "Interés del año", "Pensión mensual", "Saldo"]],
+    head: [["Edad", "Trabajo", "Estado", "Ingreso mensual", "Aporte del año", "Interés del año", "Pensión mensual", "Saldo"]],
     body: [
-      ...r.filas.map((f) => [String(f.edad), ESTADO[f.estado], g(f.ingreso), g(f.aporteObligatorio + f.aporteVoluntario), g(f.rentabilidad), "-", soles(f.saldo)]),
-      ...r.jubilacion.map((j) => [String(j.edad), "Jubilación", "-", "-", "-", soles(j.pensionMensual), s.modalidad === "retiro-programado" ? soles(j.saldo) : "-"]),
+      ...r.filas.map((f) => [String(f.edad), NOMBRE_TIPO[f.tipo], ESTADO[f.estado] + (f.meses > 0 && f.meses < 12 ? ` ${f.meses} meses` : ""), g(f.ingreso), g(f.aporteObligatorio + f.aporteVoluntario), g(f.rentabilidad), "-", soles(f.saldo)]),
+      ...r.jubilacion.map((j) => [String(j.edad), "-", "Jubilación", "-", "-", "-", soles(j.pensionMensual), s.modalidad === "retiro-programado" ? soles(j.saldo) : "-"]),
     ],
     didParseCell: (c) => {
-      if (c.column.index > 1) c.cell.styles.halign = "right";
+      if (c.column.index > 2) c.cell.styles.halign = "right";
     },
   });
 

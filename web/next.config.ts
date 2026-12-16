@@ -4,14 +4,14 @@ const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
   async redirects() {
-    // La primera pestaña de Análisis y las rutas de la versión anterior.
+    // Rutas de versiones anteriores: el análisis ahora está dentro del simulador.
     const r = (source: string, destination: string) => ({ source, destination, permanent: false });
     return [
-      r("/analisis", "/analisis/riesgo"),
+      r("/analisis/:pestana*", "/"),
       r("/simulacion", "/"),
-      r("/riesgo", "/analisis/riesgo"),
-      r("/proyecto", "/analisis/van-tir"),
-      r("/conviene", "/analisis/que-conviene"),
+      r("/riesgo", "/"),
+      r("/proyecto", "/"),
+      r("/conviene", "/"),
       r("/supuestos", "/metodologia"),
     ];
   },

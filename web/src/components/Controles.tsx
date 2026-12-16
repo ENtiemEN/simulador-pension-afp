@@ -1,13 +1,14 @@
 "use client";
 import { ReactNode, useState } from "react";
-import { Plus, X } from "lucide-react";
+import { ChevronDown, Plus, Trash2, X } from "lucide-react";
 import { tasaReal } from "@/modelo/finanzas";
-import { maxAniosAporte, simular, tasasDe } from "@/modelo/motor";
-import { EstrategiaFondo, Fondo, LIMITES, MetodoReal, Modalidad, TipoAfiliado, TipoTasa } from "@/modelo/parametros";
+import { ingresoALaEdad, maxAniosAporte, simular, tasasDe } from "@/modelo/motor";
+import { EstrategiaFondo, Etapa, etapa, Fondo, LIMITES, MetodoReal, Modalidad, PagoEmpresario, TipoTasa, TipoTrabajo } from "@/modelo/parametros";
+import { COLOR_TIPO, NOMBRE_TIPO } from "./etapas";
 import { useSim } from "./SimProvider";
 import { anios, boton, Campo, Info, Opciones, pct, Pestanas, soles } from "./ui";
 
-type Grupo = "trabajo" | "aportes" | "tasas" | "jubilacion";
+type Grupo = "carrera" | "aportes" | "tasas" | "jubilacion";
 
 function Lista({ titulo, ayuda, agregar, onAgregar, vacio, children }: { titulo: string; ayuda: ReactNode; agregar: string; onAgregar: () => void; vacio: string; children: ReactNode[] }) {
   return (
@@ -42,67 +43,142 @@ function Fila({ a, b, quitar, onQuitar, aviso }: { a: ReactNode; b: ReactNode; q
   );
 }
 
-function Trabajo() {
+const AYUDA_TIPO: Record<TipoTrabajo, { texto: string; fuente: string }> = {
+  dependiente: { texto: "En planilla: aporta 10 % de su remuneración.", fuente: "planilla" },
+  independiente: { texto: "Por honorarios: el aporte sube por ley de 2 % (2028) a 5 % (2034).", fuente: "aporteIndependiente" },
+  empresario: { texto: "Su aporte depende de cómo se paga a sí mismo.", fuente: "planilla" },
+};
+const AYUDA_PAGO: Record<PagoEmpresario, string> = {
+  sueldo: "Aporta 10 % del sueldo que se asigna en planilla.",
+  honorarios: "Aporta como independiente: de 2 % a 5 % según el año.",
+  dividendos: "No aporta a la AFP, salvo que ahorre por su cuenta.",
+};
+
+function EditorEtapa({ e, i }: { e: Etapa; i: number }) {
   const { s, set } = useSim();
-  const indep = s.tipoAfiliado === "independiente";
+  const cambiar = (p: Partial<Etapa>) => set({ etapas: s.etapas.map((x, j) => (j === i ? { ...x, ...p } : x)) });
+  const negocio = e.tipo === "empresario";
+  const min = (i === 1 ? s.edadInicio : s.etapas[i - 1]?.edad) + 1;
+  const max = (s.etapas[i + 1]?.edad ?? s.edadJubilacion) - 1;
+  return (
+    <div className="space-y-3 border-t border-line px-3 pt-3 pb-3">
+      <Opciones<TipoTrabajo>
+        compacto
+        aria={`Tipo de trabajo de la etapa ${i + 1}`}
+        valor={e.tipo}
+        onChange={(tipo) => cambiar({ tipo })}
+        opciones={(Object.keys(NOMBRE_TIPO) as TipoTrabajo[]).map((v) => ({ valor: v, texto: NOMBRE_TIPO[v] }))}
+      />
+      <p className="flex items-center text-[12px] leading-4 text-ink-3">
+        {AYUDA_TIPO[e.tipo].texto}
+        <Info id={AYUDA_TIPO[e.tipo].fuente} />
+      </p>
+      <div className="grid grid-cols-2 gap-3">
+        {i === 0 ? (
+          <Campo etiqueta="Empieza a los" valor={s.edadInicio} limites={LIMITES.edadInicio} paso={1} unidad="años" onChange={(v) => set({ edadInicio: v })} ayuda="Edad desde la que empieza la proyección." />
+        ) : (
+          <Campo etiqueta="Empieza a los" valor={e.edad} limites={[Math.min(min, max), Math.max(min, max)]} paso={1} unidad="años" onChange={(edad) => cambiar({ edad })} />
+        )}
+        <Campo
+          etiqueta="Ingreso mensual"
+          valor={e.ingreso}
+          limites={LIMITES.ingreso}
+          paso={100}
+          unidad="S/"
+          onChange={(ingreso) => cambiar({ ingreso })}
+          ayuda={negocio ? "Lo que gana usted con el negocio cada mes, no las ventas. En soles de hoy." : "Ingreso bruto al mes, en soles de hoy."}
+        />
+        <Campo etiqueta="Aumento" valor={e.aumento.pct} limites={LIMITES.aumentoPct} paso={0.01} unidad="%" onChange={(pct) => cambiar({ aumento: { ...e.aumento, pct } })} ayuda="Por encima de la inflación. Con 0 %, el ingreso solo mantiene su poder de compra." />
+        <Campo etiqueta="Cada" valor={e.aumento.cadaAnios} limites={LIMITES.aumentoCada} paso={1} unidad="años" onChange={(cadaAnios) => cambiar({ aumento: { ...e.aumento, cadaAnios } })} />
+      </div>
+      {negocio && (
+        <>
+          <Opciones<PagoEmpresario>
+            etiqueta="Se paga con"
+            valor={e.pago}
+            onChange={(pago) => cambiar({ pago })}
+            fuente={e.pago === "dividendos" ? "dividendos" : e.pago === "honorarios" ? "aporteIndependiente" : "planilla"}
+            opciones={[
+              { valor: "sueldo", texto: "Sueldo" },
+              { valor: "honorarios", texto: "Honorarios" },
+              { valor: "dividendos", texto: "Dividendos" },
+            ]}
+          />
+          <p className="text-[12px] leading-4 text-ink-3">{AYUDA_PAGO[e.pago]}</p>
+          {e.pago === "sueldo" && (
+            <Campo
+              etiqueta="Sueldo en planilla"
+              valor={e.sueldoPlanilla}
+              limites={LIMITES.ingreso}
+              paso={100}
+              unidad="S/"
+              onChange={(sueldoPlanilla) => cambiar({ sueldoPlanilla })}
+              nota={e.sueldoPlanilla > e.ingreso ? "Supera su ingreso: se usa el ingreso" : undefined}
+            />
+          )}
+          <div className="grid grid-cols-2 gap-3">
+            <Campo etiqueta="Capital inicial" valor={e.capital} limites={LIMITES.capital} paso={1000} unidad="S/" onChange={(capital) => cambiar({ capital })} ayuda="Lo que pone para abrir el negocio. No cambia la pensión: se compara con invertirlo en un fondo indexado." />
+            <Campo etiqueta="Sin ingreso" valor={e.mesesSinIngreso} limites={LIMITES.mesesSinIngreso} paso={1} unidad="meses" onChange={(mesesSinIngreso) => cambiar({ mesesSinIngreso })} ayuda="Meses sin ganar al abrir el negocio. En ese tiempo no aporta." />
+          </div>
+        </>
+      )}
+      {i > 0 && (
+        <button type="button" onClick={() => set({ etapas: s.etapas.filter((_, j) => j !== i) })} className="inline-flex h-7 items-center gap-1.5 rounded-md text-[13px] text-negative hover:underline">
+          <Trash2 size={14} strokeWidth={1.5} />
+          Quitar etapa
+        </button>
+      )}
+    </div>
+  );
+}
+
+function Carrera() {
+  const { s, set } = useSim();
+  const [abierta, setAbierta] = useState<number | null>(0);
+  const porHonorarios = s.etapas.some((e) => e.tipo === "independiente" || (e.tipo === "empresario" && e.pago === "honorarios"));
+  const ultima = s.etapas.at(-1)!;
+  const desde = s.etapas.length > 1 ? ultima.edad : s.edadInicio;
+  const hueco = s.edadJubilacion - 1 - desde;
   return (
     <>
-      <Opciones<TipoAfiliado>
-        etiqueta="Tipo de afiliado"
-        valor={s.tipoAfiliado}
-        onChange={(v) => set({ tipoAfiliado: v })}
-        opciones={[
-          { valor: "dependiente", texto: "Dependiente" },
-          { valor: "independiente", texto: "Independiente" },
-        ]}
-        ayuda={indep ? "Por honorarios: su aporte sube por ley de 2 % (2028) a 5 % (2034)." : "En planilla: aporta 10 % de su remuneración."}
-        fuente={indep ? "aporteIndependiente" : "planilla"}
-      />
-      <div className={indep ? "grid grid-cols-2 gap-3" : ""}>
-        <Campo etiqueta="Edad de inicio" valor={s.edadInicio} limites={LIMITES.edadInicio} paso={1} unidad="años" onChange={(v) => set({ edadInicio: v })} ayuda="Edad desde la que empieza la proyección." />
-        {indep && (
-          <Campo etiqueta="Año de inicio" valor={s.anioInicio} limites={LIMITES.anioInicio} paso={1} onChange={(v) => set({ anioInicio: v })} ayuda="Define qué tasa legal corresponde a cada año." fuente="inicio2028" />
-        )}
-      </div>
-      <Campo etiqueta="Ingreso mensual inicial" valor={s.ingresoInicial} limites={LIMITES.ingresoInicial} paso={100} unidad="S/" onChange={(v) => set({ ingresoInicial: v })} ayuda="Remuneración bruta al mes, en soles de hoy." />
-      <div className="grid grid-cols-2 gap-3">
-        <Campo
-          etiqueta="Aumento"
-          valor={s.aumento.pct}
-          limites={LIMITES.aumentoPct}
-          paso={0.01}
-          unidad="%"
-          onChange={(v) => set({ aumento: { ...s.aumento, pct: v } })}
-          ayuda="Aumento periódico por encima de la inflación. Con 0 %, el sueldo solo mantiene su poder de compra."
-        />
-        <Campo etiqueta="Cada" valor={s.aumento.cadaAnios} limites={LIMITES.aumentoCada} paso={1} unidad="años" onChange={(v) => set({ aumento: { ...s.aumento, cadaAnios: v } })} />
-      </div>
-      <Lista
-        titulo="Ascensos"
-        ayuda="Desde esa edad, el sueldo pasa al monto indicado. Los aumentos periódicos siguen desde ahí."
-        agregar="Ascenso"
-        vacio="Sin ascensos"
-        onAgregar={() => {
-          const u = s.ascensos.at(-1);
-          set({
-            ascensos: [...s.ascensos, { edad: Math.min(s.edadJubilacion - 1, Math.max(s.edadInicio, u?.edad ?? 0) + 5), monto: Math.round(((u?.monto ?? s.ingresoInicial) * 1.3) / 100) * 100 }],
-          });
-        }}
-      >
-        {s.ascensos.map((a, i) => {
-          const cambiar = (p: Partial<typeof a>) => set({ ascensos: s.ascensos.map((x, j) => (j === i ? { ...x, ...p } : x)) });
+      <p className="text-[12px] leading-4 text-ink-3">Cada etapa dura hasta la siguiente. Agregue una cuando cambie de trabajo o de sueldo.</p>
+      <div className="space-y-2">
+        {s.etapas.map((e, i) => {
+          const edad = i === 0 ? s.edadInicio : e.edad;
+          const fuera = i > 0 && (edad <= s.edadInicio || edad >= s.edadJubilacion);
+          const activa = abierta === i;
           return (
-            <Fila
-              key={i}
-              a={<Campo etiqueta={i === 0 ? "Desde los" : undefined} aria={`Edad del ascenso ${i + 1}`} valor={a.edad} limites={[18, 75]} paso={1} unidad="años" onChange={(edad) => cambiar({ edad })} />}
-              b={<Campo etiqueta={i === 0 ? "Nuevo sueldo" : undefined} aria={`Sueldo del ascenso ${i + 1}`} valor={a.monto} limites={LIMITES.ingresoInicial} paso={100} unidad="S/" onChange={(monto) => cambiar({ monto })} />}
-              quitar="Quitar ascenso"
-              onQuitar={() => set({ ascensos: s.ascensos.filter((_, j) => j !== i) })}
-              aviso={(a.edad <= s.edadInicio || a.edad >= s.edadJubilacion) && `No se aplica: debe estar entre los ${s.edadInicio + 1} y ${s.edadJubilacion - 1} años`}
-            />
+            <div key={i} className={`rounded-lg border ${activa ? "border-ink-3" : "border-line-2"}`}>
+              <button type="button" aria-expanded={activa} aria-label={`Etapa ${i + 1}: ${NOMBRE_TIPO[e.tipo]} desde los ${edad}`} onClick={() => setAbierta(activa ? null : i)} className="flex h-11 w-full items-center gap-2 px-3 text-left text-[13px]">
+                <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: COLOR_TIPO[e.tipo] }} />
+                <span className="num w-5 text-ink-2">{edad}</span>
+                <span className="min-w-0 flex-1 truncate font-medium">{NOMBRE_TIPO[e.tipo]}</span>
+                <span className="num text-ink-2">{soles(e.ingreso)}</span>
+                <ChevronDown size={14} strokeWidth={1.5} className={`shrink-0 text-ink-3 transition-transform duration-150 ${activa ? "rotate-180" : ""}`} />
+              </button>
+              {fuera && <p className="px-3 pb-2 text-[12px] leading-4 text-negative">{`No se aplica: debe empezar entre los ${s.edadInicio + 1} y ${s.edadJubilacion - 1} años`}</p>}
+              {activa && <EditorEtapa e={e} i={i} />}
+            </div>
           );
         })}
-      </Lista>
+      </div>
+      <button
+        type="button"
+        disabled={hueco < 1 || s.etapas.length >= 12}
+        onClick={() => {
+          const edad = desde + Math.min(5, Math.max(1, Math.ceil(hueco / 2)));
+          const ingreso = Math.round((ingresoALaEdad(s, edad) * 1.2) / 100) * 100;
+          set({ etapas: [...s.etapas, etapa({ ...ultima, edad, ingreso, capital: 0, mesesSinIngreso: 0 })] });
+          setAbierta(s.etapas.length);
+        }}
+        className={`${boton.secundario} w-full`}
+      >
+        <Plus size={16} strokeWidth={1.5} />
+        Agregar etapa
+      </button>
+      {porHonorarios && (
+        <Campo etiqueta="Año en que empieza la proyección" valor={s.anioInicio} limites={LIMITES.anioInicio} paso={1} onChange={(v) => set({ anioInicio: v })} ayuda="Define qué porcentaje legal corresponde a los honorarios de cada año." fuente="inicio2028" />
+      )}
     </>
   );
 }
@@ -155,9 +231,29 @@ function Aportes() {
           {tramo(sinAporte, "bg-[var(--neutral-1)]")}
         </div>
         {anios(horizonte)} hasta jubilarse: {aporta} con aporte, {laguna} de laguna
-        {sinAporte > 0 && ` y ${sinAporte} sin aportar${s.tipoAfiliado === "independiente" && s.anioInicio < 2028 ? " (antes de 2028 no hay obligación)" : ""}`}
+{sinAporte > 0 && ` y ${sinAporte} sin aportar`}
       </div>
-      <Campo etiqueta="Aporte voluntario" valor={s.voluntario} limites={LIMITES.voluntario} paso={0.01} unidad="%" onChange={(v) => set({ voluntario: v })} ayuda="Porcentaje adicional del ingreso, además del aporte obligatorio." />
+      <Campo
+        etiqueta="Ahorro extra"
+        valor={s.ahorroExtra}
+        limites={LIMITES.ahorroExtra}
+        paso={0.01}
+        unidad="%"
+        onChange={(v) => set({ ahorroExtra: v })}
+        ayuda="Porcentaje del ingreso que ahorra además del aporte obligatorio."
+        nota={s.ahorroExtra > 0 ? `${soles(s.ahorroExtra * ingresoALaEdad(s, s.edadInicio))} al mes al empezar` : undefined}
+      />
+      {s.ahorroExtra > 0 && (
+        <Opciones<"afp" | "indexado">
+          etiqueta="Ese ahorro va a"
+          valor={s.destinoExtra}
+          onChange={(v) => set({ destinoExtra: v })}
+          opciones={[
+            { valor: "afp", texto: "La AFP" },
+            { valor: "indexado", texto: "Fondo indexado" },
+          ]}
+        />
+      )}
       <div className="grid grid-cols-2 gap-3">
         <Campo etiqueta="Saldo actual" valor={s.saldoInicial} limites={LIMITES.saldoInicial} paso={1000} unidad="S/" onChange={(v) => set({ saldoInicial: v })} ayuda="Lo que ya tiene en su AFP." />
         <Campo
@@ -305,11 +401,11 @@ function Jubilacion() {
   );
 }
 
-const VISTA = { trabajo: Trabajo, aportes: Aportes, tasas: Tasas, jubilacion: Jubilacion };
+const VISTA = { carrera: Carrera, aportes: Aportes, tasas: Tasas, jubilacion: Jubilacion };
 
 /** Todos los datos que se pueden modificar, en cuatro pestañas. */
 export function Controles() {
-  const [g, setG] = useState<Grupo>("trabajo");
+  const [g, setG] = useState<Grupo>("carrera");
   const Vista = VISTA[g];
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -318,7 +414,7 @@ export function Controles() {
         valor={g}
         onChange={setG}
         opciones={[
-          { valor: "trabajo", texto: "Trabajo" },
+          { valor: "carrera", texto: "Carrera" },
           { valor: "aportes", texto: "Aportes" },
           { valor: "tasas", texto: "Tasas" },
           { valor: "jubilacion", texto: "Jubilación" },

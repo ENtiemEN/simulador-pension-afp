@@ -5,18 +5,21 @@
  *   i   = tasa efectiva anual (si se ingresa nominal: (1 + j/12)^12 − 1)
  *   r   = i − π  (simple)   o   (1 + i)/(1 + π) − 1  (Fisher)
  *   r_m = [(1 + r)(1 − c)]^{1/12} − 1
- *   A_m = (tasa obligatoria + voluntario)·remuneración
+ *   A_m = aporte obligatorio según la etapa + ahorro extra (si va a la AFP)
  * Jubilación (anual), según la modalidad:
  *   retiro programado: P_t = S_t / ä_x(i_RP), recalculado cada año
  *   renta vitalicia:   P   = F / ä_x(i_RV), constante de por vida
  *   retiro 95.5 %:     0.955·F en un solo pago
  */
-import { APORTES_PENSION_MINIMA, EstrategiaFondo, Fondo, Supuestos, TASA_PLANILLA, tasaIndependiente } from "./parametros";
+import { APORTES_PENSION_MINIMA, EstrategiaFondo, Etapa, Fondo, PagoEmpresario, Supuestos, TASA_PLANILLA, TipoTrabajo, tasaIndependiente } from "./parametros";
 import { cuotaAnualidad, netaDeComision, nominalAEfectiva, tasaReal, tir, van } from "./finanzas";
 import { anualidadVitalicia } from "./mortalidad";
 
-/** aporta · laguna · completo (ya cumplió sus años de aporte) · sin-obligacion (independiente antes de 2028) */
-export type Estado = "aporta" | "laguna" | "completo" | "sin-obligacion";
+/**
+ * aporta · laguna · completo (ya cumplió sus años de aporte)
+ * sin-obligacion (dividendos, o independiente antes de 2028) · sin-ingreso (negocio recién abierto)
+ */
+export type Estado = "aporta" | "laguna" | "completo" | "sin-obligacion" | "sin-ingreso";
 
 /** Tasa efectiva anual de un año dado (para Monte Carlo). Por defecto, la ingresada. */
 export type GeneradorRetornos = (edad: number, fondo: Fondo) => number;
@@ -25,8 +28,12 @@ export interface AnioLaboral {
   anio: number;
   edad: number;
   estado: Estado;
-  ingreso: number; // remuneración mensual sobre la que se aporta (0 si no aporta)
-  tasaObligatoria: number;
+  tipo: TipoTrabajo;
+  pago: PagoEmpresario | null; // solo si es empresario
+  ingreso: number; // mensual (0 si ese año no tiene)
+  meses: number; // meses del año con ingreso
+  obligatorio: number; // aporte de cada mes
+  extra: number; // ahorro extra de cada mes, a la AFP o al fondo indexado
 }
 
 export interface FilaAnual extends AnioLaboral {
@@ -82,9 +89,6 @@ export interface Evaluacion {
   van: number;
   tir: number | null;
   edadRecuperacion: number | null;
-  benchmarkFondo: number;
-  benchmarkPension: number;
-  benchmarkVan: number;
 }
 
 export function fondoSegunEdad(estrategia: EstrategiaFondo, edad: number): Fondo {
@@ -102,16 +106,26 @@ export function tasasDe(s: Supuestos, f: Fondo = fondoSegunEdad(s.fondo, s.edadI
   return { ingresada: s.rentNominal[f], efectiva, real, neta: netaDeComision(real, s.comision) };
 }
 
-/** Remuneración mensual a una edad: último ascenso más los aumentos periódicos desde entonces. */
+/** Etapa vigente a una edad. La primera cubre desde el inicio; las que empiezan antes de él no cuentan. */
+export function etapaALaEdad(s: Supuestos, edad: number): Etapa {
+  let actual = s.etapas[0];
+  for (const e of s.etapas.slice(1)) if (e.edad > s.edadInicio && edad >= e.edad) actual = e;
+  return actual;
+}
+
+const inicioDe = (s: Supuestos, e: Etapa) => (e === s.etapas[0] ? s.edadInicio : e.edad);
+
+/** Ingreso mensual a una edad: el de la etapa más sus aumentos periódicos. */
 export function ingresoALaEdad(s: Supuestos, edad: number): number {
-  let desde = s.edadInicio;
-  let monto = s.ingresoInicial;
-  for (const a of [...s.ascensos].sort((x, y) => x.edad - y.edad))
-    if (a.edad > s.edadInicio && edad >= a.edad) {
-      desde = a.edad;
-      monto = a.monto;
-    }
-  return monto * Math.pow(1 + s.aumento.pct, Math.floor((edad - desde) / s.aumento.cadaAnios));
+  const e = etapaALaEdad(s, edad);
+  return e.ingreso * Math.pow(1 + e.aumento.pct, Math.floor((edad - inicioDe(s, e)) / e.aumento.cadaAnios));
+}
+
+/** Aporte obligatorio de un mes según cómo trabaja. */
+export function aporteObligatorio(e: Etapa, ingreso: number, anio: number): number {
+  if (e.tipo === "dependiente") return TASA_PLANILLA * ingreso;
+  if (e.tipo === "independiente" || e.pago === "honorarios") return tasaIndependiente(anio) * ingreso;
+  return e.pago === "sueldo" ? TASA_PLANILLA * Math.min(e.sueldoPlanilla, ingreso) : 0;
 }
 
 const enLaguna = (s: Supuestos, edad: number) => s.lagunas.some((l) => edad >= l.edad && edad < l.edad + l.anios);
@@ -123,19 +137,26 @@ export function planLaboral(s: Supuestos): AnioLaboral[] {
   return Array.from({ length: s.edadJubilacion - s.edadInicio }, (_, t) => {
     const edad = s.edadInicio + t;
     const anio = s.anioInicio + t;
-    const nada = { anio, edad, ingreso: 0, tasaObligatoria: 0 };
+    const e = etapaALaEdad(s, edad);
+    const negocio = e.tipo === "empresario";
+    const nada = { anio, edad, tipo: e.tipo, pago: negocio ? e.pago : null, ingreso: 0, meses: 0, obligatorio: 0, extra: 0 };
     if (enLaguna(s, edad)) return { ...nada, estado: "laguna" as const };
-    if (aportados >= limite) return { ...nada, estado: "completo" as const };
-    const tasaObligatoria = s.tipoAfiliado === "dependiente" ? TASA_PLANILLA : tasaIndependiente(anio);
+    const espera = negocio ? e.mesesSinIngreso - 12 * (edad - inicioDe(s, e)) : 0;
+    const meses = 12 - Math.min(12, Math.max(0, espera));
+    if (meses === 0) return { ...nada, estado: "sin-ingreso" as const };
     const ingreso = ingresoALaEdad(s, edad);
-    if (tasaObligatoria + s.voluntario === 0) return { ...nada, ingreso, estado: "sin-obligacion" as const };
-    aportados++;
-    return { anio, edad, ingreso, tasaObligatoria, estado: "aporta" as const };
+    if (aportados >= limite) return { ...nada, ingreso, meses, estado: "completo" as const };
+    const obligatorio = aporteObligatorio(e, ingreso, anio);
+    const extra = s.ahorroExtra * ingreso;
+    // El año cuenta aunque el extra vaya al fondo indexado: así los dos destinos se comparan con los mismos años.
+    if (obligatorio + extra > 0) aportados++;
+    const aporta = obligatorio + (s.destinoExtra === "afp" ? extra : 0) > 0;
+    return { ...nada, ingreso, meses, obligatorio, extra, estado: aporta ? ("aporta" as const) : ("sin-obligacion" as const) };
   });
 }
 
 /** Años en los que se puede aportar con las lagunas actuales: tope del campo «años de aporte». */
-export const maxAniosAporte = (s: Supuestos) => planLaboral({ ...s, aniosAporte: null }).filter((p) => p.estado === "aporta").length;
+export const maxAniosAporte = (s: Supuestos) => planLaboral({ ...s, aniosAporte: null }).filter((p) => p.obligatorio + p.extra > 0).length;
 
 export function simular(s: Supuestos, retornos: GeneradorRetornos = (_e, f) => efectivaDe(s, f)): Resultado {
   const plan = planLaboral(s);
@@ -143,34 +164,30 @@ export function simular(s: Supuestos, retornos: GeneradorRetornos = (_e, f) => e
   const anioJubilacion = s.anioInicio + horizonte;
   const filas: FilaAnual[] = [];
   let saldo = s.saldoInicial;
-  let saldoBench = s.saldoInicial;
   let mesesAporte = 12 * s.aniosAportadosPrevios;
   let totalAportado = 0;
   let totalObl = 0;
   const flujosPorAnio = new Map<number, number>();
   const sumar = (anio: number, v: number) => flujosPorAnio.set(anio, (flujosPorAnio.get(anio) ?? 0) + v);
   if (s.saldoInicial > 0) sumar(s.anioInicio, -s.saldoInicial);
-  const factorBench = Math.pow(1 + s.rentBenchmark, 1 / 12);
 
   plan.forEach((p, t) => {
     const fondo = fondoSegunEdad(s.fondo, p.edad);
     const real = Math.max(-0.99, tasaReal(retornos(p.edad, fondo), s.inflacion, s.metodoReal));
     const rm = Math.pow(1 + netaDeComision(real, s.comision), 1 / 12) - 1;
-    const aporta = p.estado === "aporta";
-    const obl = aporta ? p.tasaObligatoria * p.ingreso : 0;
-    const vol = aporta ? s.voluntario * p.ingreso : 0;
+    const obl = p.obligatorio;
+    const vol = s.destinoExtra === "afp" ? p.extra : 0;
     let rentabilidad = 0;
     for (let m = 0; m < 12; m++) {
       const ganancia = saldo * rm;
       rentabilidad += ganancia;
-      saldo += ganancia + obl + vol;
-      saldoBench = saldoBench * factorBench + obl + vol;
+      saldo += ganancia + (m >= 12 - p.meses ? obl + vol : 0); // los meses sin ingreso son los primeros
     }
-    if (obl + vol > 0) mesesAporte += 12;
-    totalAportado += 12 * (obl + vol);
-    totalObl += 12 * obl;
-    sumar(p.anio, -12 * (obl + vol));
-    filas.push({ ...p, fondo, aporteObligatorio: 12 * obl, aporteVoluntario: 12 * vol, rentabilidad, saldo, saldoNominal: saldo * Math.pow(1 + s.inflacion, t + 1) });
+    if (obl + vol > 0) mesesAporte += p.meses;
+    totalAportado += p.meses * (obl + vol);
+    totalObl += p.meses * obl;
+    sumar(p.anio, -p.meses * (obl + vol));
+    filas.push({ ...p, fondo, aporteObligatorio: p.meses * obl, aporteVoluntario: p.meses * vol, rentabilidad, saldo, saldoNominal: saldo * Math.pow(1 + s.inflacion, t + 1) });
   });
 
   // ---- Jubilación ----
@@ -227,12 +244,6 @@ export function simular(s: Supuestos, retornos: GeneradorRetornos = (_e, f) => e
     acum += f.flujo;
     if (edadRecuperacion === null && f.anio >= anioJubilacion && acum >= 0) edadRecuperacion = s.edadInicio + f.anio - s.anioInicio;
   }
-  const benchmarkPension = cuotaAnualidad(saldoBench, s.rentBenchmark, anios) / 12;
-  // Benchmark: mismos aportes; el fondo alternativo se consume en cuotas iguales hasta la edad de muerte.
-  const flujosBenchAportes = flujos.map((f, k) =>
-    f.anio < anioJubilacion ? serie[k] : f.anio < anioJubilacion + anios ? 12 * benchmarkPension : 0,
-  );
-
   const ultimoIngreso = filas.findLast((f) => f.ingreso > 0)?.ingreso ?? 0;
   return {
     filas,
@@ -246,7 +257,7 @@ export function simular(s: Supuestos, retornos: GeneradorRetornos = (_e, f) => e
       horizonte,
       aporta: filas.filter((f) => f.estado === "aporta").length,
       laguna: filas.filter((f) => f.estado === "laguna").length,
-      sinAporte: filas.filter((f) => f.estado === "completo" || f.estado === "sin-obligacion").length,
+      sinAporte: filas.filter((f) => f.estado !== "aporta" && f.estado !== "laguna").length,
     },
     tasas: tasasDe(s),
     accedePensionMinima,
@@ -265,9 +276,6 @@ export function simular(s: Supuestos, retornos: GeneradorRetornos = (_e, f) => e
       van: van(serie, s.tasaDescuento),
       tir: tir(serie),
       edadRecuperacion,
-      benchmarkFondo: saldoBench,
-      benchmarkPension,
-      benchmarkVan: van(flujosBenchAportes, s.tasaDescuento),
     },
   };
 }

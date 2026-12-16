@@ -87,7 +87,7 @@ export function Animado({ valor, formato }: { valor: number; formato: (v: number
 }
 
 /* ---------- Campo numérico con unidad, botones y límites ---------- */
-type Unidad = "S/" | "%" | "años" | "";
+type Unidad = "S/" | "%" | "años" | "meses" | "";
 
 export function Campo(p: {
   etiqueta?: string;
@@ -145,7 +145,7 @@ export function Campo(p: {
     p.onChange(redondear(Math.min(max, Math.max(min, p.valor + d * p.paso))));
   };
   const texto = borrador ?? mostrar(p.valor);
-  const lado = "flex h-full w-8 shrink-0 items-center justify-center text-ink-3 transition-colors duration-150 hover:bg-raised hover:text-ink disabled:opacity-30";
+  const lado = `flex h-full ${p.unidad === "S/" ? "w-6" : "w-8"} shrink-0 items-center justify-center text-ink-3 transition-colors duration-150 hover:bg-raised hover:text-ink disabled:opacity-30`;
 
   return (
     <div className="min-w-0">
@@ -209,6 +209,7 @@ export function Opciones<T extends string | number>(p: {
   fuente?: string;
   ayuda?: ReactNode;
   vertical?: boolean;
+  compacto?: boolean;
 }) {
   return (
     <div>
@@ -234,7 +235,7 @@ export function Opciones<T extends string | number>(p: {
               aria-checked={activo}
               title={o.titulo}
               onClick={() => p.onChange(o.valor)}
-              className={`h-7 rounded-md px-2 text-[13px] whitespace-nowrap transition-colors duration-150 ${
+              className={`h-7 rounded-md ${p.compacto ? "px-1 text-[12px]" : "px-2 text-[13px]"} whitespace-nowrap transition-colors duration-150 ${
                 activo ? "bg-surface font-medium text-ink shadow-[0_0_0_1px_var(--line-2)]" : "text-ink-2 hover:text-ink"
               }`}
             >
@@ -283,7 +284,7 @@ export function Panel({ titulo, nota, children, className = "" }: { titulo?: Rea
 /** Indicador: etiqueta, cifra y una línea de contexto. */
 export function Indicador({ etiqueta, valor, detalle, principal }: { etiqueta: ReactNode; valor: ReactNode; detalle?: ReactNode; principal?: boolean }) {
   return (
-    <div className="min-w-0 rounded-xl border border-line bg-surface px-4 py-3">
+    <div className="min-w-0 rounded-xl border border-line bg-surface px-4 py-2">
       <div className="flex min-h-5 items-center text-[13px] text-ink-2">{etiqueta}</div>
       <div className={`num text-[24px] leading-8 font-medium whitespace-nowrap ${principal ? "text-accent" : "text-ink"}`}>{valor}</div>
       <div className="text-[12px] leading-4 text-ink-3">{detalle}</div>
