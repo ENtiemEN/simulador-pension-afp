@@ -29,4 +29,3 @@
 ## Pendiente / no aplicable
 - Aporte por consumo: lo menciona el reglamento (art. 31.2.c) sin un % aplicable al afiliado → fuera del modelo (limitación).
 - Fondos generacionales: solo en evaluación por la SBS (art. 4) → se modela como opción "ciclo de vida" hipotética.
-- Empresario que cobra solo dividendos: no tiene aporte obligatorio (no es renta de 4ta ni de 5ta categoría).

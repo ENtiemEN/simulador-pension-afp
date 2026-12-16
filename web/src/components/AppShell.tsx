@@ -1,128 +1,173 @@
 "use client";
-import { ReactNode, useState } from "react";
+import { ReactNode, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BookOpen, Calculator, Check, Columns3, Download, FileText, Link2, ListOrdered, SlidersHorizontal, TrendingUp } from "lucide-react";
+import { BookOpen, ChartLine, Check, ChevronDown, Columns3, Download, FileSpreadsheet, FileText, Link2, RotateCcw, SlidersHorizontal } from "lucide-react";
+import { exportar } from "@/reporte/exportar";
+import { PRESETS } from "./presets";
 import { SimProvider, useSim } from "./SimProvider";
-import { Animado, miles, pct, soles } from "./ui";
+import { boton, Opciones } from "./ui";
 
-export const RUTAS = [
-  { href: "/", nombre: "Resumen", icono: FileText },
-  { href: "/simulacion", nombre: "Simulación", icono: SlidersHorizontal },
+const RUTAS = [
+  { href: "/", nombre: "Simulador", icono: SlidersHorizontal },
   { href: "/escenarios", nombre: "Escenarios", icono: Columns3 },
-  { href: "/conviene", nombre: "Qué conviene", icono: ListOrdered },
-  { href: "/riesgo", nombre: "Riesgo", icono: TrendingUp },
-  { href: "/proyecto", nombre: "VAN y TIR", icono: Calculator },
-  { href: "/supuestos", nombre: "Supuestos y fuentes", icono: BookOpen },
+  { href: "/analisis", nombre: "Análisis", icono: ChartLine },
+  { href: "/reporte", nombre: "Reporte", icono: FileText },
+  { href: "/metodologia", nombre: "Metodología", icono: BookOpen },
 ] as const;
 
 const ic = { size: 16, strokeWidth: 1.5 } as const;
+const esActiva = (ruta: string, href: string) => (href === "/" ? ruta === "/" : ruta.startsWith(href));
 
-function Lateral() {
-  const ruta = usePathname();
-  const { enlace, csv } = useSim();
-  const [copiado, setCopiado] = useState(false);
+function Marca() {
   return (
-    <aside className="hidden w-[232px] shrink-0 flex-col border-r border-line bg-surface md:flex">
-      <div className="flex h-14 items-center border-b border-line px-5">
-        <span className="text-[15px] font-medium text-ink">Mi pensión AFP</span>
-      </div>
-      <nav className="flex-1 space-y-0.5 p-3">
-        {RUTAS.map((r) => {
-          const activo = ruta === r.href;
-          const I = r.icono;
+    <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden className="shrink-0">
+      <path d="M2 17C9 17 14 13 18 3V17Z" fill="var(--accent)" />
+      <rect x="2" y="17" width="16" height="1.5" fill="var(--ink)" />
+    </svg>
+  );
+}
+
+function Navegacion() {
+  const ruta = usePathname();
+  return (
+    <>
+      <aside className="hidden w-16 shrink-0 flex-col border-r border-line bg-surface md:flex xl:w-[200px]">
+        <div className="flex h-14 items-center justify-center gap-2 border-b border-line xl:justify-start xl:px-5">
+          <Marca />
+          <span className="hidden text-[15px] font-medium xl:inline">Simulador AFP</span>
+        </div>
+        <nav aria-label="Secciones" className="space-y-1 p-3">
+          {RUTAS.map(({ href, nombre, icono: I }) => {
+            const activo = esActiva(ruta, href);
+            return (
+              <Link
+                key={href}
+                href={href}
+                title={nombre}
+                aria-current={activo ? "page" : undefined}
+                className={`flex h-9 items-center justify-center gap-2.5 rounded-lg text-[13px] transition-colors duration-150 xl:justify-start xl:px-2.5 ${
+                  activo ? "bg-raised font-medium text-ink" : "text-ink-2 hover:bg-raised/60 hover:text-ink"
+                }`}
+              >
+                <I {...ic} className={activo ? "text-accent" : "text-ink-3"} />
+                <span className="sr-only xl:not-sr-only">{nombre}</span>
+              </Link>
+            );
+          })}
+        </nav>
+      </aside>
+      <nav aria-label="Secciones" className="order-last grid shrink-0 grid-cols-5 border-t border-line bg-surface md:hidden">
+        {RUTAS.map(({ href, nombre, icono: I }) => {
+          const activo = esActiva(ruta, href);
           return (
-            <Link
-              key={r.href}
-              href={r.href}
-              className={`flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-[13px] transition-colors duration-150 ${
-                activo ? "bg-raised text-ink shadow-[inset_0_0_0_1px_var(--line)]" : "text-ink-2 hover:bg-raised/60 hover:text-ink"
-              }`}
-            >
-              <I {...ic} className={activo ? "text-accent" : "text-ink-3"} />
-              {r.nombre}
+            <Link key={href} href={href} aria-current={activo ? "page" : undefined} className={`flex h-14 flex-col items-center justify-center gap-1 text-[11px] ${activo ? "font-medium text-accent" : "text-ink-2"}`}>
+              <I size={20} strokeWidth={1.5} />
+              {nombre}
             </Link>
           );
         })}
       </nav>
-      <div className="space-y-0.5 border-t border-line p-3">
-        <button
-          onClick={() => {
-            navigator.clipboard?.writeText(enlace());
-            setCopiado(true);
-            setTimeout(() => setCopiado(false), 1600);
-          }}
-          className="flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-[13px] text-ink-2 transition-colors duration-150 hover:bg-raised/60 hover:text-ink"
-        >
-          {copiado ? <Check {...ic} className="text-accent" /> : <Link2 {...ic} className="text-ink-3" />}
-          {copiado ? "Enlace copiado" : "Copiar enlace"}
-        </button>
-        <button onClick={csv} className="flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-[13px] text-ink-2 transition-colors duration-150 hover:bg-raised/60 hover:text-ink">
-          <Download {...ic} className="text-ink-3" />
-          Descargar CSV
-        </button>
-        <div className="px-2.5 pt-2 font-mono text-[11px] leading-4 text-ink-3">FEGP · UNMSM · 2026</div>
-      </div>
-    </aside>
+    </>
+  );
+}
+
+function Exportar() {
+  const sim = useSim();
+  const [abierto, setAbierto] = useState(false);
+  const [estado, setEstado] = useState<"listo" | "generando" | "error">("listo");
+  const caja = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!abierto) return;
+    const fuera = (e: PointerEvent) => !caja.current?.contains(e.target as Node) && setAbierto(false);
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && setAbierto(false);
+    document.addEventListener("pointerdown", fuera);
+    document.addEventListener("keydown", esc);
+    return () => {
+      document.removeEventListener("pointerdown", fuera);
+      document.removeEventListener("keydown", esc);
+    };
+  }, [abierto]);
+  const ir = async (f: "pdf" | "excel") => {
+    setAbierto(false);
+    setEstado("generando");
+    try {
+      await exportar(f, sim);
+      setEstado("listo");
+    } catch {
+      setEstado("error");
+    }
+  };
+  const item = "flex h-9 w-full items-center gap-2.5 rounded-md px-2.5 text-left text-[13px] text-ink hover:bg-raised";
+  return (
+    <div ref={caja} className="relative">
+      <button type="button" aria-haspopup="menu" aria-expanded={abierto} disabled={estado === "generando"} onClick={() => setAbierto((v) => !v)} className={boton.primario}>
+        <Download {...ic} />
+        <span className="hidden sm:inline">{estado === "generando" ? "Generando" : estado === "error" ? "No se pudo, reintentar" : "Exportar"}</span>
+        <ChevronDown size={14} strokeWidth={1.5} />
+      </button>
+      {abierto && (
+        <div role="menu" className="absolute right-0 z-40 mt-1 w-52 rounded-lg border border-line-2 bg-surface p-1 shadow-[0_8px_24px_rgba(31,27,22,0.1)]">
+          <button role="menuitem" type="button" className={item} onClick={() => ir("pdf")}>
+            <FileText {...ic} className="text-ink-3" />
+            Reporte en PDF
+          </button>
+          <button role="menuitem" type="button" className={item} onClick={() => ir("excel")}>
+            <FileSpreadsheet {...ic} className="text-ink-3" />
+            Libro de Excel
+          </button>
+        </div>
+      )}
+    </div>
   );
 }
 
 function Superior() {
-  const ruta = usePathname();
-  const { r, s, preset } = useSim();
-  const actual = RUTAS.find((x) => x.href === ruta);
-  const es95 = s.modalidad === "retiro-95";
-  const Cifra = ({ etiqueta, children, acento }: { etiqueta: string; children: ReactNode; acento?: boolean }) => (
-    <div className="text-right">
-      <div className="text-[11px] text-ink-3">{etiqueta}</div>
-      <div className={`num font-mono text-[14px] leading-5 ${acento ? "text-accent" : "text-ink"}`}>{children}</div>
-    </div>
-  );
+  const { base, modificado, cargarPreset, enlace } = useSim();
+  const [copiado, setCopiado] = useState(false);
+  const origen = PRESETS.find((p) => p.id === base)!;
   return (
-    <header className="flex h-14 shrink-0 items-center justify-between gap-6 border-b border-line bg-paper px-6">
-      <div className="flex min-w-0 items-baseline gap-3">
-        <h1 className="truncate text-[15px] font-medium text-ink">{actual?.nombre ?? "Mi pensión AFP"}</h1>
-        <span className="hidden truncate font-mono text-[11px] text-ink-3 lg:inline">{preset ?? "Escenario personalizado"}</span>
+    <header className="flex min-h-14 shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-line bg-surface px-4 py-2">
+      <Opciones<string> aria="Escenario de referencia" valor={modificado ? null : base} onChange={cargarPreset} opciones={PRESETS.map((p) => ({ valor: p.id, texto: p.nombre, titulo: p.desc }))} />
+      <div className="order-last flex w-full min-w-0 items-center gap-1 text-[13px] text-ink-3 md:order-none md:w-auto">
+        <span className="truncate">{modificado ? `Personalizado, a partir de ${origen.nombre.toLowerCase()}` : origen.desc}</span>
+        {modificado && (
+          <button type="button" onClick={() => cargarPreset(base)} title={`Volver al escenario ${origen.nombre.toLowerCase()}`} className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md px-2 text-accent transition-colors duration-150 hover:bg-accent-soft">
+            <RotateCcw size={14} strokeWidth={1.5} />
+            Restablecer
+          </button>
+        )}
       </div>
-      <div className="flex shrink-0 gap-6">
-        <Cifra etiqueta={es95 ? "Pago único" : "Pensión al mes"} acento>
-          <Animado valor={es95 ? r.pagoUnico : r.pensionMensual} formato={soles} />
-        </Cifra>
-        <div className="hidden sm:block">
-          <Cifra etiqueta={`Fondo a los ${s.edadJubilacion}`}>
-            <Animado valor={r.fondoJubilacion} formato={miles} />
-          </Cifra>
-        </div>
-        <div className="hidden sm:block">
-          <Cifra etiqueta="TIR real">{r.evaluacion.tir === null ? "—" : pct(r.evaluacion.tir, 1)}</Cifra>
-        </div>
+      <div className="ml-auto flex items-center gap-1">
+        <button
+          type="button"
+          aria-label="Copiar enlace a este escenario"
+          title={copiado ? "Enlace copiado" : "Copiar enlace a este escenario"}
+          onClick={async () => {
+            try {
+              await navigator.clipboard.writeText(enlace());
+              setCopiado(true);
+              setTimeout(() => setCopiado(false), 1600);
+            } catch {}
+          }}
+          className={boton.icono}
+        >
+          {copiado ? <Check {...ic} className="text-accent" /> : <Link2 {...ic} />}
+        </button>
+        <Exportar />
       </div>
     </header>
-  );
-}
-
-function PestanasMovil() {
-  const ruta = usePathname();
-  return (
-    <nav className="scroll-fino flex shrink-0 gap-1 overflow-x-auto border-b border-line bg-surface px-3 py-2 md:hidden">
-      {RUTAS.map((r) => (
-        <Link key={r.href} href={r.href} className={`h-8 shrink-0 rounded-md px-3 text-[13px] leading-8 ${ruta === r.href ? "bg-raised text-ink" : "text-ink-2"}`}>
-          {r.nombre}
-        </Link>
-      ))}
-    </nav>
   );
 }
 
 export function AppShell({ children }: { children: ReactNode }) {
   return (
     <SimProvider>
-      <div className="flex h-dvh overflow-hidden">
-        <Lateral />
-        <div className="flex min-w-0 flex-1 flex-col">
-          <PestanasMovil />
+      <div className="flex h-dvh flex-col overflow-hidden md:flex-row">
+        <Navegacion />
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
           <Superior />
-          <main className="min-h-0 flex-1">{children}</main>
+          <main className="scroll-fino min-h-0 flex-1 overflow-y-auto md:overflow-hidden">{children}</main>
         </div>
       </div>
     </SimProvider>

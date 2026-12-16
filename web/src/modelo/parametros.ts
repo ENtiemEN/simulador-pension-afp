@@ -1,44 +1,51 @@
 /**
- * Supuestos del simulador. Todos los montos están en soles de 2027 (reales).
- * Cada valor lleva su fuente en FUENTES (se muestra en la web y en el informe).
+ * Supuestos del simulador. Los montos están en soles de hoy (poder de compra del año de inicio).
+ * Cada valor con norma o dato oficial lleva su fuente en FUENTES.
  */
 
 export type Fondo = 1 | 2 | 3;
 export type EstrategiaFondo = Fondo | "ciclo";
-export type ModoEmpresario = "honorarios" | "sueldo" | "dividendos";
+export type TipoAfiliado = "dependiente" | "independiente";
 export type Modalidad = "retiro-programado" | "renta-vitalicia" | "retiro-95";
+/** Cómo se expresa la tasa de interés ingresada. */
+export type TipoTasa = "efectiva" | "nominal";
+/** simple: i − π (lo que enuncia la tarea). fisher: (1+i)/(1+π) − 1. */
+export type MetodoReal = "simple" | "fisher";
 
-/** Ingreso mensual real a partir de un año (escalonado). */
-export interface Etapa {
-  desde: number;
+/** Nuevo sueldo mensual desde una edad. */
+export interface Ascenso {
+  edad: number;
   monto: number;
 }
 
-/** Años sin ingresos (sin clientes / informalidad). Inclusivo. */
+/** Periodo sin aportar: desde una edad, durante tantos años. */
 export interface Laguna {
-  desde: number;
-  hasta: number;
+  edad: number;
+  anios: number;
 }
 
 export interface Supuestos {
-  // Perfil
-  anioNacimiento: number; // fracción de año: 13-jun-2003 ≈ 2003.45
-  anioInicio: number; // primer año simulado
-  // Ingresos y vida laboral
-  etapas: Etapa[];
-  lagunas: Laguna[];
-  edadEmpresario: number | null; // null = nunca
-  modoEmpresario: ModoEmpresario;
-  sueldoEmpresario: number; // sueldo en planilla que se asigna (S/ 2027)
+  // Trabajo
+  tipoAfiliado: TipoAfiliado;
+  edadInicio: number;
+  anioInicio: number; // solo fija el calendario legal del independiente
+  ingresoInicial: number; // mensual
+  aumento: { pct: number; cadaAnios: number }; // por encima de la inflación
+  ascensos: Ascenso[];
   // Aportes
-  aporte2027: number; // % voluntario en 2027 (la obligación empieza en 2028)
-  voluntario: number; // % adicional del ingreso, desde 2028
-  // AFP y fondo
-  comision: number; // anual sobre saldo
+  aniosAporte: number | null; // null = hasta jubilarse
+  lagunas: Laguna[];
+  voluntario: number; // % adicional del ingreso
+  saldoInicial: number;
+  aniosAportadosPrevios: number;
+  // Tasas
   fondo: EstrategiaFondo;
-  rentNominal: Record<Fondo, number>;
+  rentNominal: Record<Fondo, number>; // tasa de interés (sin descontar inflación)
+  tipoTasa: TipoTasa;
   volatilidad: Record<Fondo, number>;
   inflacion: number;
+  metodoReal: MetodoReal;
+  comision: number; // anual sobre saldo
   // Jubilación
   edadJubilacion: number;
   modalidad: Modalidad;
@@ -48,7 +55,7 @@ export interface Supuestos {
   pensionMinima: number;
   // Evaluación
   tasaDescuento: number; // real anual para el VAN
-  rentBenchmark: number; // real anual alternativa (invertir por cuenta propia)
+  rentBenchmark: number; // real anual de invertir por cuenta propia
 }
 
 /** Calendario legal del aporte de independientes (DS 189-2025-EF, art. 28.1). */
@@ -61,30 +68,27 @@ export function tasaIndependiente(anio: number): number {
 }
 
 export const TASA_PLANILLA = 0.1; // TUO Ley SPP, art. 30
-export const PRIMA_SEGURO = 0.0137; // SBS
 export const APORTES_PENSION_MINIMA = 240; // DS 189-2025-EF, art. 57
 
 export const DEFAULTS: Supuestos = {
-  anioNacimiento: 2003 + 163 / 365,
+  tipoAfiliado: "dependiente",
+  edadInicio: 25,
   anioInicio: 2027,
-  etapas: [
-    { desde: 2027, monto: 3000 },
-    { desde: 2028, monto: 6000 },
-    { desde: 2029, monto: 8000 },
-    { desde: 2032, monto: 12000 },
-    { desde: 2036, monto: 16000 },
-  ],
-  lagunas: [],
-  edadEmpresario: null,
-  modoEmpresario: "sueldo",
-  sueldoEmpresario: 10000,
-  aporte2027: 0,
+  ingresoInicial: 2500,
+  aumento: { pct: 0.05, cadaAnios: 4 },
+  ascensos: [{ edad: 35, monto: 4000 }],
+  aniosAporte: null,
+  lagunas: [{ edad: 40, anios: 2 }],
   voluntario: 0,
-  comision: 0.0068,
+  saldoInicial: 0,
+  aniosAportadosPrevios: 0,
   fondo: 2,
   rentNominal: { 1: 0.055, 2: 0.07, 3: 0.08 },
+  tipoTasa: "efectiva",
   volatilidad: { 1: 0.05, 2: 0.09, 3: 0.15 },
   inflacion: 0.02,
+  metodoReal: "simple",
+  comision: 0.0068,
   edadJubilacion: 65,
   modalidad: "retiro-programado",
   edadMuerte: 87,
@@ -94,6 +98,76 @@ export const DEFAULTS: Supuestos = {
   tasaDescuento: 0.03,
   rentBenchmark: 0.05,
 };
+
+/** Límites de cada campo numérico: los usan los controles y `normalizar`. */
+export const LIMITES = {
+  edadInicio: [18, 64],
+  anioInicio: [2025, 2060],
+  ingresoInicial: [0, 200000],
+  aumentoPct: [0, 0.5],
+  aumentoCada: [1, 20],
+  voluntario: [0, 0.5],
+  saldoInicial: [0, 10000000],
+  aniosAportadosPrevios: [0, 50],
+  tasa: [0, 0.2],
+  inflacion: [0, 0.15],
+  comision: [0, 0.03],
+  edadJubilacion: [50, 75],
+  edadMuerte: [51, 110],
+  tasaJubilacion: [0, 0.1],
+  tasaEvaluacion: [0, 0.2],
+} as const satisfies Record<string, readonly [number, number]>;
+
+const acotar = (v: unknown, [a, b]: readonly [number, number], defecto: number) =>
+  typeof v === "number" && Number.isFinite(v) ? Math.min(b, Math.max(a, v)) : defecto;
+const entero = (v: unknown, l: readonly [number, number], d: number) => Math.round(acotar(v, l, d));
+const una = <T,>(v: unknown, opciones: readonly T[], d: T): T => (opciones.includes(v as T) ? (v as T) : d);
+
+/** Devuelve supuestos completos y coherentes a partir de datos guardados, de un enlace o de un formulario. */
+export function normalizar(x: Partial<Supuestos>): Supuestos {
+  const D = DEFAULTS;
+  const L = LIMITES;
+  const edadInicio = entero(x.edadInicio, L.edadInicio, D.edadInicio);
+  const edadJubilacion = Math.max(edadInicio + 1, entero(x.edadJubilacion, L.edadJubilacion, D.edadJubilacion));
+  const tasas = (o: unknown, d: Record<Fondo, number>, l: readonly [number, number]) => {
+    const r = (o ?? {}) as Record<Fondo, number>;
+    return { 1: acotar(r[1], l, d[1]), 2: acotar(r[2], l, d[2]), 3: acotar(r[3], l, d[3]) };
+  };
+  // Un ascenso o laguna fuera del periodo no se borra: el motor lo ignora y la interfaz lo avisa.
+  const edadValida: [number, number] = [L.edadInicio[0], L.edadJubilacion[1]];
+  const lista = <T,>(v: unknown, d: T[]): T[] => (Array.isArray(v) ? v.filter((e) => e && typeof e === "object").slice(0, 20) : d);
+  return {
+    tipoAfiliado: una(x.tipoAfiliado, ["dependiente", "independiente"], D.tipoAfiliado),
+    edadInicio,
+    anioInicio: entero(x.anioInicio, L.anioInicio, D.anioInicio),
+    ingresoInicial: acotar(x.ingresoInicial, L.ingresoInicial, D.ingresoInicial),
+    aumento: {
+      pct: acotar(x.aumento?.pct, L.aumentoPct, D.aumento.pct),
+      cadaAnios: entero(x.aumento?.cadaAnios, L.aumentoCada, D.aumento.cadaAnios),
+    },
+    ascensos: lista<Ascenso>(x.ascensos, D.ascensos).map((a) => ({ edad: entero(a.edad, edadValida, edadInicio), monto: acotar(a.monto, L.ingresoInicial, 0) })),
+    aniosAporte: typeof x.aniosAporte === "number" ? entero(x.aniosAporte, [0, 60], 0) : null,
+    lagunas: lista<Laguna>(x.lagunas, D.lagunas).map((l) => ({ edad: entero(l.edad, edadValida, edadInicio), anios: entero(l.anios, [1, 50], 1) })),
+    voluntario: acotar(x.voluntario, L.voluntario, D.voluntario),
+    saldoInicial: acotar(x.saldoInicial, L.saldoInicial, D.saldoInicial),
+    aniosAportadosPrevios: entero(x.aniosAportadosPrevios, L.aniosAportadosPrevios, D.aniosAportadosPrevios),
+    fondo: una<EstrategiaFondo>(x.fondo, [1, 2, 3, "ciclo"], D.fondo),
+    rentNominal: tasas(x.rentNominal, D.rentNominal, L.tasa),
+    tipoTasa: una(x.tipoTasa, ["efectiva", "nominal"], D.tipoTasa),
+    volatilidad: tasas(x.volatilidad, D.volatilidad, [0, 0.6]),
+    inflacion: acotar(x.inflacion, L.inflacion, D.inflacion),
+    metodoReal: una(x.metodoReal, ["simple", "fisher"], D.metodoReal),
+    comision: acotar(x.comision, L.comision, D.comision),
+    edadJubilacion,
+    modalidad: una(x.modalidad, ["retiro-programado", "renta-vitalicia", "retiro-95"], D.modalidad),
+    edadMuerte: Math.max(edadJubilacion + 1, entero(x.edadMuerte, L.edadMuerte, D.edadMuerte)),
+    rentRetiroProgramado: acotar(x.rentRetiroProgramado, L.tasaJubilacion, D.rentRetiroProgramado),
+    tasaRentaVitalicia: acotar(x.tasaRentaVitalicia, L.tasaJubilacion, D.tasaRentaVitalicia),
+    pensionMinima: acotar(x.pensionMinima, [0, 10000], D.pensionMinima),
+    tasaDescuento: acotar(x.tasaDescuento, L.tasaEvaluacion, D.tasaDescuento),
+    rentBenchmark: acotar(x.rentBenchmark, L.tasaEvaluacion, D.rentBenchmark),
+  };
+}
 
 export interface Fuente {
   texto: string;
@@ -113,10 +187,6 @@ export const FUENTES: Record<string, Fuente> = {
     tipo: "norma",
   },
   planilla: { texto: "TUO de la Ley del SPP (DS 054-97-EF), art. 30: 10 % de la remuneración.", tipo: "norma" },
-  dividendos: {
-    texto: "Los dividendos no son rentas de 4.ª ni de 5.ª categoría: no generan aporte obligatorio.",
-    tipo: "norma",
-  },
   comision: {
     texto: "Profuturo, ganadora de la licitación SBS (jun-2025 a may-2027): 0.68 % anual sobre saldo. Rango del mercado: 0.68 %–1.25 %.",
     url: "https://www.sbs.gob.pe/Noticia/DetalleNoticia?IdNoticia=4042",
@@ -148,7 +218,7 @@ export const FUENTES: Record<string, Fuente> = {
     tipo: "supuesto",
   },
   rentaVitalicia: { texto: "Tasa de venta de la renta vitalicia: 3 % real (supuesto; la SBS publica las tasas en 'Variables SPP').", tipo: "supuesto" },
-  ingresos: { texto: "Trayectoria de un ingeniero de software independiente muy hábil en Perú (supuesto propio, editable).", tipo: "supuesto" },
+  ingresos: { texto: "Remuneraciones, aumentos y ascensos de los escenarios de referencia: valores ilustrativos, editables.", tipo: "supuesto" },
   benchmark: { texto: "Alternativa: invertir los mismos aportes en un fondo indexado global, con 5 % real anual (supuesto).", tipo: "supuesto" },
   descuento: { texto: "Tasa de descuento real para el VAN: 3 % (costo de oportunidad conservador, supuesto).", tipo: "supuesto" },
 };

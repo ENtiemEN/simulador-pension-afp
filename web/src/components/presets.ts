@@ -1,9 +1,50 @@
-import type { Supuestos } from "@/modelo/parametros";
+import { DEFAULTS, Supuestos } from "../modelo/parametros";
 
-export const PRESETS: { nombre: string; desc: string; s: Partial<Supuestos> }[] = [
-  { nombre: "Siempre independiente", desc: "Aporte legal 2 % → 5 %", s: {} },
-  { nombre: "Empresario con sueldo", desc: "Desde los 35, S/ 10 000 en planilla", s: { edadEmpresario: 35, modoEmpresario: "sueldo", sueldoEmpresario: 10000 } },
-  { nombre: "Empresario con dividendos", desc: "Desde los 35, sin aporte", s: { edadEmpresario: 35, modoEmpresario: "dividendos" } },
-  { nombre: "Años sin clientes", desc: "2040 a 2044 sin ingresos", s: { lagunas: [{ desde: 2040, hasta: 2044 }] } },
-  { nombre: "Con aporte voluntario", desc: "+5 % y fondo por ciclo de vida", s: { voluntario: 0.05, fondo: "ciclo" } },
+export interface Escenario {
+  id: string;
+  nombre: string;
+  desc: string;
+  s: Supuestos;
+}
+
+/** Los tres modelos de referencia. Valores ilustrativos: sirven de punto de partida, no son una predicción. */
+export const PRESETS: Escenario[] = [
+  {
+    id: "basico",
+    nombre: "Básico",
+    desc: "Sueldo bajo, dos lagunas y Fondo 1",
+    s: {
+      ...DEFAULTS,
+      ingresoInicial: 1500,
+      aumento: { pct: 0.03, cadaAnios: 5 },
+      ascensos: [],
+      lagunas: [
+        { edad: 30, anios: 2 },
+        { edad: 45, anios: 3 },
+      ],
+      fondo: 1,
+      inflacion: 0.03,
+      rentRetiroProgramado: 0.02,
+      tasaRentaVitalicia: 0.02,
+    },
+  },
+  { id: "intermedio", nombre: "Intermedio", desc: "Un ascenso, una laguna y Fondo 2", s: DEFAULTS },
+  {
+    id: "optimista",
+    nombre: "Optimista",
+    desc: "Dos ascensos, sin lagunas y Fondo 3",
+    s: {
+      ...DEFAULTS,
+      ingresoInicial: 4000,
+      aumento: { pct: 0.06, cadaAnios: 3 },
+      ascensos: [
+        { edad: 32, monto: 7000 },
+        { edad: 42, monto: 11000 },
+      ],
+      lagunas: [],
+      fondo: 3,
+    },
+  },
 ];
+
+export const PRESET_INICIAL = PRESETS[1];

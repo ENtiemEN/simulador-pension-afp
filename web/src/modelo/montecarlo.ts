@@ -4,7 +4,7 @@
  *   ln(1+R) ~ N(μ, σ²),  σ² = ln(1 + s²/(1+m)²),  μ = ln(1+m) − σ²/2
  */
 import { Fondo, Supuestos } from "./parametros";
-import { simular } from "./motor";
+import { efectivaDe, simular } from "./motor";
 
 /** Generador pseudoaleatorio reproducible (mulberry32). */
 export function rng(semilla: number) {
@@ -31,7 +31,7 @@ export interface ResultadoMC {
   totalCobrado: Percentiles;
   probSobreMinima: number;
   histograma: { desde: number; hasta: number; cantidad: number }[];
-  abanico: { anio: number; p10: number; p25: number; p50: number; p75: number; p90: number }[];
+  abanico: { edad: number; p10: number; p25: number; p50: number; p75: number; p90: number }[];
 }
 
 export type Percentiles = { p10: number; p25: number; p50: number; p75: number; p90: number; media: number };
@@ -48,17 +48,17 @@ export function montecarlo(s: Supuestos, n = 2000, semilla = 2027): ResultadoMC 
   const fondos: number[] = [];
   const vans: number[] = [];
   const totales: number[] = [];
-  const saldosPorAnio = new Map<number, number[]>();
+  const saldosPorEdad = new Map<number, number[]>();
 
   for (let k = 0; k < n; k++) {
     // Un mismo shock de mercado por año para todos los fondos, escalado por su volatilidad.
     const shocks = new Map<number, number>();
-    const gen = (anio: number, f: Fondo) => {
-      if (!shocks.has(anio)) shocks.set(anio, normal(u));
-      const m = s.rentNominal[f];
+    const gen = (edad: number, f: Fondo) => {
+      if (!shocks.has(edad)) shocks.set(edad, normal(u));
+      const m = efectivaDe(s, f);
       const sd = s.volatilidad[f];
       const sig2 = Math.log(1 + (sd * sd) / ((1 + m) * (1 + m)));
-      return Math.exp(Math.log(1 + m) - sig2 / 2 + Math.sqrt(sig2) * shocks.get(anio)!) - 1;
+      return Math.exp(Math.log(1 + m) - sig2 / 2 + Math.sqrt(sig2) * shocks.get(edad)!) - 1;
     };
     const r = simular(s, gen);
     pensiones.push(r.pensionMensual);
@@ -66,8 +66,8 @@ export function montecarlo(s: Supuestos, n = 2000, semilla = 2027): ResultadoMC 
     vans.push(r.evaluacion.van);
     totales.push(r.totalCobrado);
     for (const f of r.filas) {
-      if (!saldosPorAnio.has(f.anio)) saldosPorAnio.set(f.anio, []);
-      saldosPorAnio.get(f.anio)!.push(f.saldo);
+      if (!saldosPorEdad.has(f.edad)) saldosPorEdad.set(f.edad, []);
+      saldosPorEdad.get(f.edad)!.push(f.saldo);
     }
   }
 
@@ -87,9 +87,9 @@ export function montecarlo(s: Supuestos, n = 2000, semilla = 2027): ResultadoMC 
     totalCobrado: percentiles(totales),
     probSobreMinima: pensiones.filter((p) => p >= s.pensionMinima).length / n,
     histograma,
-    abanico: [...saldosPorAnio.entries()].map(([anio, v]) => {
+    abanico: [...saldosPorEdad.entries()].map(([edad, v]) => {
       const p = percentiles(v);
-      return { anio, p10: p.p10, p25: p.p25, p50: p.p50, p75: p.p75, p90: p.p90 };
+      return { edad, p10: p.p10, p25: p.p25, p50: p.p50, p75: p.p75, p90: p.p90 };
     }),
   };
 }

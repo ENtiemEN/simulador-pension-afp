@@ -1,214 +1,331 @@
 "use client";
-import { ReactNode } from "react";
-import { ChevronDown, Plus, X } from "lucide-react";
-import { DEFAULTS, EstrategiaFondo, Modalidad, ModoEmpresario, Supuestos } from "@/modelo/parametros";
-import { Cita, Deslizador, Opciones, pct, soles } from "./ui";
+import { ReactNode, useState } from "react";
+import { Plus, X } from "lucide-react";
+import { tasaReal } from "@/modelo/finanzas";
+import { maxAniosAporte, simular, tasasDe } from "@/modelo/motor";
+import { EstrategiaFondo, Fondo, LIMITES, MetodoReal, Modalidad, TipoAfiliado, TipoTasa } from "@/modelo/parametros";
+import { useSim } from "./SimProvider";
+import { anios, boton, Campo, Info, Opciones, pct, Pestanas, soles } from "./ui";
 
-import { PRESETS } from "./presets";
-export { PRESETS };
+type Grupo = "trabajo" | "aportes" | "tasas" | "jubilacion";
 
-const icono = { size: 16, strokeWidth: 1.5 } as const;
-const entrada = "num h-8 rounded-md border border-line bg-paper px-2 font-mono text-[12px] text-ink transition-colors duration-150 hover:border-line-2 focus:border-accent focus:outline-none";
-
-function Grupo({ titulo, children, abierto = true }: { titulo: string; children: ReactNode; abierto?: boolean }) {
-  return (
-    <details open={abierto} className="group border-t border-line">
-      <summary className="flex h-11 cursor-pointer list-none items-center justify-between text-[13px] font-medium text-ink [&::-webkit-details-marker]:hidden">
-        {titulo}
-        <ChevronDown {...icono} className="text-ink-3 transition-transform duration-150 group-open:rotate-180" />
-      </summary>
-      <div className="pb-4">{children}</div>
-    </details>
-  );
-}
-
-function BotonTexto({ onClick, children }: { onClick: () => void; children: ReactNode }) {
-  return (
-    <button onClick={onClick} className="inline-flex h-7 items-center gap-1 rounded-md px-1.5 text-[12px] text-accent transition-colors duration-150 hover:bg-accent-soft">
-      <Plus size={14} strokeWidth={1.5} />
-      {children}
-    </button>
-  );
-}
-
-function Quitar({ onClick, etiqueta }: { onClick: () => void; etiqueta: string }) {
-  return (
-    <button aria-label={etiqueta} onClick={onClick} className="flex h-8 w-8 items-center justify-center rounded-md text-ink-3 transition-colors duration-150 hover:bg-raised hover:text-ink">
-      <X {...icono} />
-    </button>
-  );
-}
-
-export function Controles({ s, set, preset, setPreset }: { s: Supuestos; set: (p: Partial<Supuestos>) => void; preset: string | null; setPreset: (n: string | null) => void }) {
-  const cambiar = (p: Partial<Supuestos>) => {
-    setPreset(null);
-    set(p);
-  };
-  const edadActual = Math.floor(2027 - s.anioNacimiento);
-
+function Lista({ titulo, ayuda, agregar, onAgregar, vacio, children }: { titulo: string; ayuda: ReactNode; agregar: string; onAgregar: () => void; vacio: string; children: ReactNode[] }) {
   return (
     <div>
-      <div className="pb-4">
-        <div className="mb-2 text-[13px] font-medium text-ink">Escenario</div>
-        <div role="radiogroup" aria-label="Escenario" className="space-y-0.5">
-          {PRESETS.map((p) => {
-            const activo = preset === p.nombre;
-            return (
-              <button
-                key={p.nombre}
-                role="radio"
-                aria-checked={activo}
-                onClick={() => {
-                  set({ ...DEFAULTS, ...p.s });
-                  setPreset(p.nombre);
-                }}
-                className={`flex w-full items-start gap-2.5 rounded-lg px-2 py-2 text-left transition-colors duration-150 ${activo ? "bg-raised" : "hover:bg-raised/60"}`}
-              >
-                <span className={`mt-1 h-3 w-3 shrink-0 rounded-full border ${activo ? "border-accent bg-accent shadow-[inset_0_0_0_2px_var(--raised)]" : "border-line-2"}`} />
-                <span>
-                  <span className="block text-[13px] text-ink">{p.nombre}</span>
-                  <span className="block text-[12px] text-ink-3">{p.desc}</span>
-                </span>
-              </button>
-            );
-          })}
-          {preset === null && <div className="px-2 pt-1 font-mono text-[11px] text-ink-3">Escenario personalizado</div>}
+      <div className="mb-1 flex items-center justify-between">
+        <span className="flex items-center text-[13px] text-ink-2">
+          {titulo}
+          <Info>{ayuda}</Info>
+        </span>
+        <button type="button" onClick={onAgregar} className="inline-flex h-7 items-center gap-1 rounded-md px-2 text-[13px] text-accent transition-colors duration-150 hover:bg-accent-soft">
+          <Plus size={14} strokeWidth={1.5} />
+          {agregar}
+        </button>
+      </div>
+      {children.length ? <div className="space-y-2">{children}</div> : <div className="rounded-lg border border-dashed border-line-2 px-3 py-2 text-[12px] text-ink-3">{vacio}</div>}
+    </div>
+  );
+}
+
+function Fila({ a, b, quitar, onQuitar, aviso }: { a: ReactNode; b: ReactNode; quitar: string; onQuitar: () => void; aviso?: string | false }) {
+  return (
+    <div>
+      <div className="grid grid-cols-[1fr_1fr_32px] items-end gap-1">
+        {a}
+        {b}
+        <button type="button" aria-label={quitar} title={quitar} onClick={onQuitar} className={`${boton.icono} w-8!`}>
+          <X size={16} strokeWidth={1.5} />
+        </button>
+      </div>
+      {aviso && <div className="mt-1 text-[12px] leading-4 text-negative">{aviso}</div>}
+    </div>
+  );
+}
+
+function Trabajo() {
+  const { s, set } = useSim();
+  const indep = s.tipoAfiliado === "independiente";
+  return (
+    <>
+      <Opciones<TipoAfiliado>
+        etiqueta="Tipo de afiliado"
+        valor={s.tipoAfiliado}
+        onChange={(v) => set({ tipoAfiliado: v })}
+        opciones={[
+          { valor: "dependiente", texto: "Dependiente" },
+          { valor: "independiente", texto: "Independiente" },
+        ]}
+        ayuda={indep ? "Por honorarios: su aporte sube por ley de 2 % (2028) a 5 % (2034)." : "En planilla: aporta 10 % de su remuneración."}
+        fuente={indep ? "aporteIndependiente" : "planilla"}
+      />
+      <div className={indep ? "grid grid-cols-2 gap-3" : ""}>
+        <Campo etiqueta="Edad de inicio" valor={s.edadInicio} limites={LIMITES.edadInicio} paso={1} unidad="años" onChange={(v) => set({ edadInicio: v })} ayuda="Edad desde la que empieza la proyección." />
+        {indep && (
+          <Campo etiqueta="Año de inicio" valor={s.anioInicio} limites={LIMITES.anioInicio} paso={1} onChange={(v) => set({ anioInicio: v })} ayuda="Define qué tasa legal corresponde a cada año." fuente="inicio2028" />
+        )}
+      </div>
+      <Campo etiqueta="Ingreso mensual inicial" valor={s.ingresoInicial} limites={LIMITES.ingresoInicial} paso={100} unidad="S/" onChange={(v) => set({ ingresoInicial: v })} ayuda="Remuneración bruta al mes, en soles de hoy." />
+      <div className="grid grid-cols-2 gap-3">
+        <Campo
+          etiqueta="Aumento"
+          valor={s.aumento.pct}
+          limites={LIMITES.aumentoPct}
+          paso={0.01}
+          unidad="%"
+          onChange={(v) => set({ aumento: { ...s.aumento, pct: v } })}
+          ayuda="Aumento periódico por encima de la inflación. Con 0 %, el sueldo solo mantiene su poder de compra."
+        />
+        <Campo etiqueta="Cada" valor={s.aumento.cadaAnios} limites={LIMITES.aumentoCada} paso={1} unidad="años" onChange={(v) => set({ aumento: { ...s.aumento, cadaAnios: v } })} />
+      </div>
+      <Lista
+        titulo="Ascensos"
+        ayuda="Desde esa edad, el sueldo pasa al monto indicado. Los aumentos periódicos siguen desde ahí."
+        agregar="Ascenso"
+        vacio="Sin ascensos"
+        onAgregar={() => {
+          const u = s.ascensos.at(-1);
+          set({
+            ascensos: [...s.ascensos, { edad: Math.min(s.edadJubilacion - 1, Math.max(s.edadInicio, u?.edad ?? 0) + 5), monto: Math.round(((u?.monto ?? s.ingresoInicial) * 1.3) / 100) * 100 }],
+          });
+        }}
+      >
+        {s.ascensos.map((a, i) => {
+          const cambiar = (p: Partial<typeof a>) => set({ ascensos: s.ascensos.map((x, j) => (j === i ? { ...x, ...p } : x)) });
+          return (
+            <Fila
+              key={i}
+              a={<Campo etiqueta={i === 0 ? "Desde los" : undefined} aria={`Edad del ascenso ${i + 1}`} valor={a.edad} limites={[18, 75]} paso={1} unidad="años" onChange={(edad) => cambiar({ edad })} />}
+              b={<Campo etiqueta={i === 0 ? "Nuevo sueldo" : undefined} aria={`Sueldo del ascenso ${i + 1}`} valor={a.monto} limites={LIMITES.ingresoInicial} paso={100} unidad="S/" onChange={(monto) => cambiar({ monto })} />}
+              quitar="Quitar ascenso"
+              onQuitar={() => set({ ascensos: s.ascensos.filter((_, j) => j !== i) })}
+              aviso={(a.edad <= s.edadInicio || a.edad >= s.edadJubilacion) && `No se aplica: debe estar entre los ${s.edadInicio + 1} y ${s.edadJubilacion - 1} años`}
+            />
+          );
+        })}
+      </Lista>
+    </>
+  );
+}
+
+function Aportes() {
+  const { s, set, r } = useSim();
+  const max = maxAniosAporte(s);
+  const { horizonte, aporta, laguna, sinAporte } = r.anios;
+  const tramo = (n: number, clase: string) => n > 0 && <div className={clase} style={{ width: `${(n / horizonte) * 100}%` }} />;
+  return (
+    <>
+      <Campo
+        etiqueta="Años de aporte"
+        valor={Math.min(s.aniosAporte ?? max, max)}
+        limites={[0, max]}
+        paso={1}
+        unidad="años"
+        onChange={(v) => set({ aniosAporte: v >= max ? null : v })}
+        ayuda="Años en los que aporta, sin contar las lagunas. Al completarlos, el fondo sigue ganando interés sin nuevos aportes."
+        nota={`Máximo ${max} con estas lagunas`}
+      />
+      <Lista
+        titulo="Años sin aportar (lagunas)"
+        ayuda="Periodos sin ingresos o sin aporte. El fondo sigue ganando interés."
+        agregar="Laguna"
+        vacio="Sin lagunas"
+        onAgregar={() => {
+          const u = s.lagunas.at(-1);
+          set({ lagunas: [...s.lagunas, { edad: Math.min(s.edadJubilacion - 1, u ? u.edad + u.anios + 3 : s.edadInicio + 5), anios: 2 }] });
+        }}
+      >
+        {s.lagunas.map((l, i) => {
+          const cambiar = (p: Partial<typeof l>) => set({ lagunas: s.lagunas.map((x, j) => (j === i ? { ...x, ...p } : x)) });
+          return (
+            <Fila
+              key={i}
+              a={<Campo etiqueta={i === 0 ? "Desde los" : undefined} aria={`Edad de la laguna ${i + 1}`} valor={l.edad} limites={[18, 75]} paso={1} unidad="años" onChange={(edad) => cambiar({ edad })} />}
+              b={<Campo etiqueta={i === 0 ? "Duración" : undefined} aria={`Duración de la laguna ${i + 1}`} valor={l.anios} limites={[1, 50]} paso={1} unidad="años" onChange={(n) => cambiar({ anios: n })} />}
+              quitar="Quitar laguna"
+              onQuitar={() => set({ lagunas: s.lagunas.filter((_, j) => j !== i) })}
+              aviso={(l.edad + l.anios <= s.edadInicio || l.edad >= s.edadJubilacion) && `No se aplica: está fuera del periodo de ${s.edadInicio} a ${s.edadJubilacion} años`}
+            />
+          );
+        })}
+      </Lista>
+      <div className="rounded-lg bg-raised p-3 text-[12px] leading-4 text-ink-2">
+        <div className="mb-2 flex h-2 gap-0.5 overflow-hidden rounded-sm">
+          {tramo(aporta, "bg-accent")}
+          {tramo(laguna, "trama")}
+          {tramo(sinAporte, "bg-[var(--neutral-1)]")}
+        </div>
+        {anios(horizonte)} hasta jubilarse: {aporta} con aporte, {laguna} de laguna
+        {sinAporte > 0 && ` y ${sinAporte} sin aportar${s.tipoAfiliado === "independiente" && s.anioInicio < 2028 ? " (antes de 2028 no hay obligación)" : ""}`}
+      </div>
+      <Campo etiqueta="Aporte voluntario" valor={s.voluntario} limites={LIMITES.voluntario} paso={0.01} unidad="%" onChange={(v) => set({ voluntario: v })} ayuda="Porcentaje adicional del ingreso, además del aporte obligatorio." />
+      <div className="grid grid-cols-2 gap-3">
+        <Campo etiqueta="Saldo actual" valor={s.saldoInicial} limites={LIMITES.saldoInicial} paso={1000} unidad="S/" onChange={(v) => set({ saldoInicial: v })} ayuda="Lo que ya tiene en su AFP." />
+        <Campo
+          etiqueta="Ya aportados"
+          valor={s.aniosAportadosPrevios}
+          limites={LIMITES.aniosAportadosPrevios}
+          paso={1}
+          unidad="años"
+          onChange={(v) => set({ aniosAportadosPrevios: v })}
+          ayuda="Años aportados antes de la edad de inicio. Cuentan para la pensión mínima."
+          fuente="pensionMinima"
+        />
+      </div>
+    </>
+  );
+}
+
+const CICLO = { 3: "Interés hasta los 44 (Fondo 3)", 2: "Interés de 45 a 59 (Fondo 2)", 1: "Interés desde los 60 (Fondo 1)" };
+
+function Tasas() {
+  const { s, set, r } = useSim();
+  const t = tasasDe(s);
+  const otro: MetodoReal = s.metodoReal === "simple" ? "fisher" : "simple";
+  const rOtro = simular({ ...s, metodoReal: otro });
+  const fondos: Fondo[] = s.fondo === "ciclo" ? [3, 2, 1] : [s.fondo];
+  return (
+    <>
+      <Opciones<EstrategiaFondo>
+        etiqueta="Fondo"
+        valor={s.fondo}
+        onChange={(v) => set({ fondo: v })}
+        opciones={[
+          { valor: 1, texto: "1", titulo: "Conservador" },
+          { valor: 2, texto: "2", titulo: "Mixto" },
+          { valor: 3, texto: "3", titulo: "Crecimiento" },
+          { valor: "ciclo", texto: "Por edad", titulo: "Fondo 3, luego 2 y luego 1" },
+        ]}
+        ayuda="Cada fondo propone una tasa de interés, que se puede cambiar abajo."
+        fuente="rentabilidad"
+      />
+      {fondos.map((f) => (
+        <Campo
+          key={f}
+          etiqueta={s.fondo === "ciclo" ? CICLO[f] : "Tasa de interés anual"}
+          valor={s.rentNominal[f]}
+          limites={LIMITES.tasa}
+          paso={0.005}
+          unidad="%"
+          onChange={(v) => set({ rentNominal: { ...s.rentNominal, [f]: v } })}
+          ayuda="Rentabilidad del fondo antes de descontar la inflación."
+        />
+      ))}
+      <Opciones<TipoTasa>
+        etiqueta="Tipo de tasa"
+        valor={s.tipoTasa}
+        onChange={(v) => set({ tipoTasa: v })}
+        opciones={[
+          { valor: "efectiva", texto: "Efectiva" },
+          { valor: "nominal", texto: "Nominal" },
+        ]}
+        ayuda="Efectiva: lo que se gana en un año completo. Nominal: se capitaliza cada mes, así que su efectiva es (1 + j/12)¹² − 1."
+      />
+      <Campo etiqueta="Inflación anual" valor={s.inflacion} limites={LIMITES.inflacion} paso={0.005} unidad="%" onChange={(v) => set({ inflacion: v })} fuente="inflacion" />
+      <Opciones<MetodoReal>
+        etiqueta="Cálculo de la tasa real"
+        valor={s.metodoReal}
+        onChange={(v) => set({ metodoReal: v })}
+        opciones={[
+          { valor: "simple", texto: "Interés − inflación" },
+          { valor: "fisher", texto: "Fisher" },
+        ]}
+        ayuda="La resta es la aproximación usual. Fisher es la exacta: (1 + i) / (1 + π) − 1."
+      />
+      <div className="num rounded-lg bg-raised p-3 text-[12px] leading-[18px] text-ink-2">
+        {s.fondo === "ciclo" && <div>Al inicio (Fondo {r.filas[0].fondo})</div>}
+        {s.tipoTasa === "nominal" && (
+          <div>
+            {pct(t.ingresada, 2)} nominal = {pct(t.efectiva, 2)} efectiva
+          </div>
+        )}
+        <div className="text-[13px] text-ink">
+          {s.metodoReal === "simple" ? `${pct(t.efectiva, 2)} − ${pct(s.inflacion, 2)}` : `(1 + ${pct(t.efectiva, 2)}) / (1 + ${pct(s.inflacion, 2)}) − 1`} ={" "}
+          <strong className="font-medium text-accent">{pct(t.real, 2)} real</strong>
+        </div>
+        <div>{pct(t.neta, 2)} después de la comisión</div>
+        <div className="mt-2 border-t border-line-2 pt-2">
+          Con {otro === "simple" ? "la resta simple" : "Fisher"}: {pct(tasaReal(t.efectiva, s.inflacion, otro), 2)} real y {soles(rOtro.pensionMensual)} al mes
         </div>
       </div>
+      <Campo etiqueta="Comisión anual sobre el saldo" valor={s.comision} limites={LIMITES.comision} paso={0.0005} unidad="%" onChange={(v) => set({ comision: v })} fuente="comision" />
+    </>
+  );
+}
 
-      <Grupo titulo="Ingresos mensuales (S/ de 2027)">
-        <div className="mb-2 text-[12px] text-ink-3">
-          Escalones de carrera
-          <Cita id="ingresos" />
-        </div>
-        <div className="space-y-1">
-          {s.etapas.map((e, i) => (
-            <div key={i} className="grid grid-cols-[auto_64px_1fr_32px] items-center gap-2">
-              <span className="w-12 text-[12px] text-ink-3">desde</span>
-              <input type="number" aria-label="Año" value={e.desde} min={2027} max={2070} onChange={(ev) => cambiar({ etapas: s.etapas.map((x, j) => (j === i ? { ...x, desde: Number(ev.target.value) } : x)) })} className={entrada} />
-              <input type="number" aria-label="Ingreso mensual" value={e.monto} step={500} min={0} onChange={(ev) => cambiar({ etapas: s.etapas.map((x, j) => (j === i ? { ...x, monto: Number(ev.target.value) } : x)) })} className={`${entrada} w-full`} />
-              <Quitar etiqueta="Quitar escalón" onClick={() => cambiar({ etapas: s.etapas.filter((_, j) => j !== i) })} />
-            </div>
-          ))}
-        </div>
-        <div className="mt-1">
-          <BotonTexto
-            onClick={() => {
-              const u = s.etapas[s.etapas.length - 1];
-              cambiar({ etapas: [...s.etapas, { desde: (u?.desde ?? 2027) + 5, monto: u?.monto ?? 3000 }] });
-            }}
-          >
-            Escalón
-          </BotonTexto>
-        </div>
-      </Grupo>
+const MODALIDAD: Record<Modalidad, string> = {
+  "retiro-programado": "La AFP recalcula la pensión cada año según el saldo. Lo que queda al fallecer es herencia.",
+  "renta-vitalicia": "Una aseguradora paga una pensión fija de por vida. No deja herencia.",
+  "retiro-95": "Se retira el 95.5 % del fondo en un solo pago y se pierde la pensión mínima. Se muestra su equivalente mensual.",
+};
 
-      <Grupo titulo="Vida laboral">
-        <Opciones<string>
-          etiqueta="Pasar a empresario"
-          valor={s.edadEmpresario === null ? "no" : s.modoEmpresario}
-          onChange={(v) => cambiar(v === "no" ? { edadEmpresario: null } : { edadEmpresario: s.edadEmpresario ?? 35, modoEmpresario: v as ModoEmpresario })}
-          columnas={2}
-          opciones={[
-            { valor: "no", texto: "No" },
-            { valor: "sueldo", texto: "Con sueldo" },
-            { valor: "dividendos", texto: "Con dividendos" },
-            { valor: "honorarios", texto: "Con honorarios" },
-          ]}
-          fuente={s.edadEmpresario === null ? undefined : s.modoEmpresario === "dividendos" ? "dividendos" : s.modoEmpresario === "sueldo" ? "planilla" : "aporteIndependiente"}
-        />
-        {s.edadEmpresario !== null && (
-          <>
-            <Deslizador etiqueta="Edad al emprender" valor={s.edadEmpresario} min={edadActual + 1} max={60} paso={1} onChange={(v) => cambiar({ edadEmpresario: v })} formato={(v) => `${v} años`} />
-            {s.modoEmpresario === "sueldo" && (
-              <Deslizador etiqueta="Sueldo en planilla" valor={s.sueldoEmpresario} min={1300} max={30000} paso={500} onChange={(v) => cambiar({ sueldoEmpresario: v })} formato={soles} fuente="planilla" />
-            )}
-          </>
-        )}
-        <div className="pt-2">
-          <div className="flex items-center justify-between">
-            <span className="text-[13px] text-ink-2">Años sin clientes</span>
-            <BotonTexto onClick={() => cambiar({ lagunas: [...s.lagunas, { desde: 2040, hasta: 2042 }] })}>Periodo</BotonTexto>
-          </div>
-          {s.lagunas.length === 0 && <div className="font-mono text-[11px] text-ink-3">Ninguno</div>}
-          {s.lagunas.map((l, i) => (
-            <div key={i} className="mt-1 grid grid-cols-[64px_auto_64px_32px] items-center gap-2">
-              <input type="number" aria-label="Desde" value={l.desde} onChange={(e) => cambiar({ lagunas: s.lagunas.map((x, j) => (j === i ? { ...x, desde: Number(e.target.value) } : x)) })} className={entrada} />
-              <span className="text-[12px] text-ink-3">a</span>
-              <input type="number" aria-label="Hasta" value={l.hasta} onChange={(e) => cambiar({ lagunas: s.lagunas.map((x, j) => (j === i ? { ...x, hasta: Number(e.target.value) } : x)) })} className={entrada} />
-              <Quitar etiqueta="Quitar periodo" onClick={() => cambiar({ lagunas: s.lagunas.filter((_, j) => j !== i) })} />
-            </div>
-          ))}
-        </div>
-      </Grupo>
-
-      <Grupo titulo="Aportes">
-        <div className="mb-1 rounded-lg bg-raised px-3 py-2 text-[12px] leading-[18px] text-ink-2">
-          Obligatorio como independiente: 2 % en 2028, sube 1 punto cada dos años hasta 5 % en 2034
-          <Cita id="aporteIndependiente" />
-        </div>
-        <Deslizador etiqueta="Aporte voluntario" valor={s.voluntario} min={0} max={0.2} paso={0.01} onChange={(v) => cambiar({ voluntario: v })} formato={(v) => (v === 0 ? "ninguno" : `+${pct(v, 0)} del ingreso`)} />
-        <Deslizador etiqueta="Aporte voluntario en 2027" valor={s.aporte2027} min={0} max={0.2} paso={0.01} onChange={(v) => cambiar({ aporte2027: v })} formato={(v) => (v === 0 ? "ninguno" : pct(v, 0))} fuente="inicio2028" />
-      </Grupo>
-
-      <Grupo titulo="AFP y fondo">
-        <Opciones<EstrategiaFondo>
-          etiqueta="Tipo de fondo"
-          valor={s.fondo}
-          onChange={(v) => cambiar({ fondo: v })}
-          columnas={4}
-          opciones={[
-            { valor: 1, texto: "1" },
-            { valor: 2, texto: "2" },
-            { valor: 3, texto: "3" },
-            { valor: "ciclo", texto: "Ciclo" },
-          ]}
-          fuente="rentabilidad"
-        />
-        <div className="text-[12px] text-ink-3">
-          {s.fondo === "ciclo" ? "Fondo 3 hasta los 45, fondo 2 hasta los 60 y luego fondo 1" : `Rentabilidad nominal esperada ${pct(s.rentNominal[s.fondo], 1)}`}
-        </div>
-        <Deslizador etiqueta="Comisión anual sobre saldo" valor={s.comision} min={0.004} max={0.0125} paso={0.0001} onChange={(v) => cambiar({ comision: v })} formato={(v) => pct(v, 2)} fuente="comision" />
-      </Grupo>
-
-      <Grupo titulo="Jubilación">
-        <Deslizador etiqueta="Edad de jubilación" valor={s.edadJubilacion} min={60} max={70} paso={1} onChange={(v) => cambiar({ edadJubilacion: v })} formato={(v) => `${v} años`} />
+function Jubilacion() {
+  const { s, set } = useSim();
+  return (
+    <>
+      <Campo
+        etiqueta="Edad de jubilación"
+        valor={s.edadJubilacion}
+        limites={[Math.max(LIMITES.edadJubilacion[0], s.edadInicio + 1), LIMITES.edadJubilacion[1]]}
+        paso={1}
+        unidad="años"
+        onChange={(v) => set({ edadJubilacion: v })}
+        ayuda="La edad legal es 65 años."
+      />
+      <div>
         <Opciones<Modalidad>
-          etiqueta="Uso del fondo"
+          etiqueta="Forma de cobro"
+          vertical
           valor={s.modalidad}
-          onChange={(v) => cambiar({ modalidad: v })}
-          columnas={1}
+          onChange={(v) => set({ modalidad: v })}
           opciones={[
             { valor: "retiro-programado", texto: "Retiro programado" },
             { valor: "renta-vitalicia", texto: "Renta vitalicia" },
             { valor: "retiro-95", texto: "Retirar el 95.5 %" },
           ]}
-          fuente={s.modalidad === "retiro-95" ? "retiro95" : s.modalidad === "renta-vitalicia" ? "rentaVitalicia" : "pensionMinima"}
+          fuente={s.modalidad === "retiro-95" ? "retiro95" : s.modalidad === "renta-vitalicia" ? "rentaVitalicia" : undefined}
         />
-        <Deslizador etiqueta="Edad de fallecimiento" valor={s.edadMuerte} min={s.edadJubilacion + 1} max={105} paso={1} onChange={(v) => cambiar({ edadMuerte: v })} formato={(v) => `${v} años`} fuente="mortalidad" />
-      </Grupo>
+        <p className="mt-2 text-[12px] leading-4 text-ink-3">{MODALIDAD[s.modalidad]}</p>
+      </div>
+      {s.modalidad === "renta-vitalicia" ? (
+        <Campo etiqueta="Tasa real de la renta vitalicia" valor={s.tasaRentaVitalicia} limites={LIMITES.tasaJubilacion} paso={0.0025} unidad="%" onChange={(v) => set({ tasaRentaVitalicia: v })} fuente="rentaVitalicia" />
+      ) : (
+        <Campo
+          etiqueta="Interés real en la jubilación"
+          valor={s.rentRetiroProgramado}
+          limites={LIMITES.tasaJubilacion}
+          paso={0.0025}
+          unidad="%"
+          onChange={(v) => set({ rentRetiroProgramado: v })}
+          ayuda="Lo que sigue ganando el saldo después de jubilarse, ya descontada la inflación."
+        />
+      )}
+      <Campo etiqueta="Edad de fallecimiento" valor={s.edadMuerte} limites={[s.edadJubilacion + 1, LIMITES.edadMuerte[1]]} paso={1} unidad="años" onChange={(v) => set({ edadMuerte: v })} ayuda="Hasta qué edad se cuentan los pagos." fuente="mortalidad" />
+      <Campo etiqueta="Pensión mínima" valor={s.pensionMinima} limites={[0, 10000]} paso={50} unidad="S/" onChange={(v) => set({ pensionMinima: v })} fuente="pensionMinima" />
+    </>
+  );
+}
 
-      <Grupo titulo="Supuestos de mercado" abierto={false}>
-        {([1, 2, 3] as const).map((f) => (
-          <Deslizador key={f} etiqueta={`Rentabilidad nominal fondo ${f}`} valor={s.rentNominal[f]} min={0.02} max={0.12} paso={0.005} onChange={(v) => cambiar({ rentNominal: { ...s.rentNominal, [f]: v } })} formato={(v) => pct(v)} fuente={f === 1 ? "rentabilidad" : undefined} />
-        ))}
-        <Deslizador etiqueta="Inflación anual" valor={s.inflacion} min={0} max={0.05} paso={0.005} onChange={(v) => cambiar({ inflacion: v })} formato={(v) => pct(v)} fuente="inflacion" />
-        <Deslizador etiqueta="Rentabilidad real en la jubilación" valor={s.rentRetiroProgramado} min={0} max={0.06} paso={0.005} onChange={(v) => cambiar({ rentRetiroProgramado: v })} formato={(v) => pct(v)} />
-        <Deslizador etiqueta="Tasa de la renta vitalicia" valor={s.tasaRentaVitalicia} min={0.01} max={0.05} paso={0.0025} onChange={(v) => cambiar({ tasaRentaVitalicia: v })} formato={(v) => pct(v, 2)} fuente="rentaVitalicia" />
-        <Deslizador etiqueta="Tasa de descuento del VAN" valor={s.tasaDescuento} min={0} max={0.08} paso={0.005} onChange={(v) => cambiar({ tasaDescuento: v })} formato={(v) => pct(v)} fuente="descuento" />
-        <Deslizador etiqueta="Invertir por mi cuenta" valor={s.rentBenchmark} min={0} max={0.08} paso={0.005} onChange={(v) => cambiar({ rentBenchmark: v })} formato={(v) => `${pct(v)} real`} fuente="benchmark" />
-      </Grupo>
+const VISTA = { trabajo: Trabajo, aportes: Aportes, tasas: Tasas, jubilacion: Jubilacion };
 
-      <div className="border-t border-line pt-3">
-        <button
-          onClick={() => {
-            set(DEFAULTS);
-            setPreset(PRESETS[0].nombre);
-          }}
-          className="h-8 rounded-md px-2 text-[12px] text-ink-3 transition-colors duration-150 hover:bg-raised hover:text-ink"
-        >
-          Restablecer supuestos
-        </button>
+/** Todos los datos que se pueden modificar, en cuatro pestañas. */
+export function Controles() {
+  const [g, setG] = useState<Grupo>("trabajo");
+  const Vista = VISTA[g];
+  return (
+    <div className="flex h-full min-h-0 flex-col">
+      <Pestanas<Grupo>
+        aria="Datos de la simulación"
+        valor={g}
+        onChange={setG}
+        opciones={[
+          { valor: "trabajo", texto: "Trabajo" },
+          { valor: "aportes", texto: "Aportes" },
+          { valor: "tasas", texto: "Tasas" },
+          { valor: "jubilacion", texto: "Jubilación" },
+        ]}
+      />
+      <div role="tabpanel" className="scroll-fino min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
+        <Vista key={g} />
       </div>
     </div>
   );

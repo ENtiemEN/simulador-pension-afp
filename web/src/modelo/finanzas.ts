@@ -33,7 +33,17 @@ export function tir(flujos: number[]): number | null {
   return (lo + hi) / 2;
 }
 
-/** Rentabilidad neta de comisión sobre saldo, en términos reales. */
-export function rentRealNeta(nominal: number, comision: number, inflacion: number): number {
-  return ((1 + nominal) * (1 - comision)) / (1 + inflacion) - 1;
+/** Tasa efectiva anual equivalente a una nominal anual con capitalización mensual. */
+export function nominalAEfectiva(j: number): number {
+  return Math.pow(1 + j / 12, 12) - 1;
+}
+
+/** Tasa real: diferencia simple (i − π) o fórmula exacta de Fisher. */
+export function tasaReal(i: number, inflacion: number, metodo: "simple" | "fisher"): number {
+  return metodo === "simple" ? i - inflacion : (1 + i) / (1 + inflacion) - 1;
+}
+
+/** Descuenta de una tasa la comisión anual sobre el saldo. */
+export function netaDeComision(tasa: number, comision: number): number {
+  return (1 + tasa) * (1 - comision) - 1;
 }

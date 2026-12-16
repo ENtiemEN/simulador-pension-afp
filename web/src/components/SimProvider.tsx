@@ -1,94 +1,94 @@
 "use client";
 import { createContext, ReactNode, useContext, useEffect, useMemo, useState } from "react";
-import { DEFAULTS, Supuestos } from "@/modelo/parametros";
+import { normalizar, Supuestos } from "@/modelo/parametros";
 import { Resultado, simular } from "@/modelo/motor";
-import { montecarlo, ResultadoMC } from "@/modelo/montecarlo";
-import { PRESETS } from "./presets";
+import { Escenario, PRESET_INICIAL, PRESETS } from "./presets";
 
-interface Sim {
+const CLAVE = "afp-simulador-v2";
+
+interface Estado {
   s: Supuestos;
-  r: Resultado;
-  mc: ResultadoMC | null;
-  preset: string | null;
-  set: (p: Partial<Supuestos>) => void;
-  setPreset: (n: string | null) => void;
-  cargar: (s: Supuestos) => void;
-  enlace: () => string;
-  csv: () => void;
+  base: string; // id del escenario de referencia del que se partió
+  modificado: boolean;
+  guardados: Escenario[];
 }
 
+interface Sim extends Estado {
+  r: Resultado;
+  nombre: string;
+  set: (p: Partial<Supuestos>) => void;
+  cargar: (s: Supuestos) => void;
+  cargarPreset: (id: string) => void;
+  guardar: (nombre: string) => Escenario;
+  borrar: (id: string) => void;
+  enlace: () => string;
+}
+
+const INICIAL: Estado = { s: PRESET_INICIAL.s, base: PRESET_INICIAL.id, modificado: false, guardados: [] };
 const Ctx = createContext<Sim | null>(null);
 export const useSim = () => useContext(Ctx)!;
 
-/** Estado de la simulación compartido por todas las rutas (se guarda en localStorage y en ?s=). */
-export function SimProvider({ children }: { children: ReactNode }) {
-  const [s, setS] = useState<Supuestos>(DEFAULTS);
-  const [preset, setPreset] = useState<string | null>(PRESETS[0].nombre);
-  const [listo, setListo] = useState(false);
-  const [mc, setMc] = useState<ResultadoMC | null>(null);
+const preset = (id: unknown) => PRESETS.find((p) => p.id === id);
 
+/** Estado inicial: ?p=basico, ?v=2&s=… (enlace compartido) o lo último que se usó en este navegador. */
+function leer(): Estado {
+  let e = INICIAL;
+  try {
+    const g = JSON.parse(localStorage.getItem(CLAVE) ?? "null");
+    if (g) {
+      e = {
+        s: normalizar(g.s ?? {}),
+        base: preset(g.base)?.id ?? INICIAL.base,
+        modificado: !!g.modificado,
+        guardados: (Array.isArray(g.guardados) ? g.guardados : []).map((x: Escenario) => ({ id: String(x.id), nombre: String(x.nombre), desc: "Guardado", s: normalizar(x.s ?? {}) })),
+      };
+    }
+  } catch {}
+  try {
+    const q = new URLSearchParams(location.search);
+    const p = preset(q.get("p"));
+    const s = q.get("s");
+    if (p) e = { ...e, s: p.s, base: p.id, modificado: false };
+    else if (s && q.get("v") === "2") e = { ...e, s: normalizar(JSON.parse(decodeURIComponent(atob(s)))), modificado: true };
+    if (location.search) history.replaceState(null, "", location.pathname);
+  } catch {}
+  return e;
+}
+
+export function SimProvider({ children }: { children: ReactNode }) {
+  const [e, setE] = useState<Estado>(INICIAL);
+  const [listo, setListo] = useState(false);
+
+  // El HTML se genera sin acceso al navegador: lo guardado se lee después de montar.
   useEffect(() => {
-    try {
-      const params = new URLSearchParams(location.search);
-      const q = params.get("s");
-      const p = PRESETS[Number(params.get("p"))];
-      if (params.has("p") && p) {
-        setS({ ...DEFAULTS, ...p.s });
-        setPreset(p.nombre);
-        history.replaceState(null, "", location.pathname);
-      } else if (q) {
-        setS({ ...DEFAULTS, ...JSON.parse(decodeURIComponent(atob(q))) });
-        setPreset(null);
-        history.replaceState(null, "", location.pathname);
-      } else {
-        const g = localStorage.getItem("sim");
-        if (g) {
-          setS({ ...DEFAULTS, ...JSON.parse(g) });
-          const p = localStorage.getItem("sim-preset");
-          setPreset(p && p !== "null" ? p : null);
-        }
-      }
-    } catch {}
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setE(leer());
     setListo(true);
   }, []);
 
   useEffect(() => {
     if (!listo) return;
-    localStorage.setItem("sim", JSON.stringify(s));
-    localStorage.setItem("sim-preset", String(preset));
-  }, [s, preset, listo]);
+    try {
+      localStorage.setItem(CLAVE, JSON.stringify(e));
+    } catch {}
+  }, [e, listo]);
 
-  const r = useMemo(() => simular(s), [s]);
-
-  useEffect(() => {
-    const t = setTimeout(() => setMc(montecarlo(s, 1500)), 300);
-    return () => clearTimeout(t);
-  }, [s]);
+  const r = useMemo(() => simular(e.s), [e.s]);
 
   const valor: Sim = {
-    s,
+    ...e,
     r,
-    mc,
-    preset,
-    setPreset,
-    set: (p) => setS((v) => ({ ...v, ...p })),
-    cargar: (n) => {
-      setS(n);
-      setPreset(null);
+    nombre: e.modificado ? "Personalizado" : preset(e.base)!.nombre,
+    set: (p) => setE((v) => ({ ...v, s: normalizar({ ...v.s, ...p }), modificado: true })),
+    cargar: (s) => setE((v) => ({ ...v, s: normalizar(s), modificado: true })),
+    cargarPreset: (id) => setE((v) => ({ ...v, s: preset(id)!.s, base: id, modificado: false })),
+    guardar: (nombre) => {
+      const nuevo = { id: `g${Date.now()}`, nombre, desc: "Guardado", s: e.s };
+      setE((v) => ({ ...v, guardados: [...v.guardados, nuevo] }));
+      return nuevo;
     },
-    enlace: () => `${location.origin}/simulacion?s=${btoa(encodeURIComponent(JSON.stringify(s)))}`,
-    csv: () => {
-      const enc = "Año,Edad,Ingreso mensual,Régimen,Fondo,Aporte obligatorio,Aporte voluntario,Rentabilidad,Saldo (S/ 2027),Saldo nominal";
-      const filas = r.filas.map((f) =>
-        [f.anio, f.edad, f.ingreso.toFixed(0), f.regimen, f.fondo, f.aporteObligatorio.toFixed(0), f.aporteVoluntario.toFixed(0), f.rentabilidad.toFixed(0), f.saldo.toFixed(0), f.saldoNominal.toFixed(0)].join(","),
-      );
-      const jub = r.jubilacion.map((j) => `${j.anio},${j.edad},,jubilado,,,,,${j.saldo.toFixed(0)},pensión ${j.pensionMensual.toFixed(0)}`);
-      const blob = new Blob(["﻿" + [enc, ...filas, ...jub].join("\n")], { type: "text/csv;charset=utf-8" });
-      const a = document.createElement("a");
-      a.href = URL.createObjectURL(blob);
-      a.download = "simulacion-afp.csv";
-      a.click();
-    },
+    borrar: (id) => setE((v) => ({ ...v, guardados: v.guardados.filter((g) => g.id !== id) })),
+    enlace: () => `${location.origin}/?v=2&s=${encodeURIComponent(btoa(encodeURIComponent(JSON.stringify(e.s))))}`,
   };
 
   return <Ctx.Provider value={valor}>{children}</Ctx.Provider>;

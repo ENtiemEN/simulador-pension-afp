@@ -1,22 +1,11 @@
-import { DEFAULTS, Supuestos } from "../web/src/modelo/parametros";
+// Resultados de los tres escenarios de referencia. Uso (desde web/): npx tsx ../scripts/resumen.ts
 import { simular } from "../web/src/modelo/motor";
-import { montecarlo } from "../web/src/modelo/montecarlo";
-import { optimizar } from "../web/src/modelo/optimizador";
-const f = (x: number) => Math.round(x).toLocaleString("en-US");
-const esc: [string, Partial<Supuestos>][] = [
-  ["Base: independiente legal", {}],
-  ["Empresario 35 con sueldo 8k", { edadEmpresario: 35, modoEmpresario: "sueldo" }],
-  ["Empresario 35 dividendos", { edadEmpresario: 35, modoEmpresario: "dividendos" }],
-  ["Base + 5% voluntario", { voluntario: 0.05 }],
-  ["Base + renta vitalicia", { modalidad: "renta-vitalicia" }],
-  ["Base + retiro 95.5%", { modalidad: "retiro-95" }],
-  ["Base + ciclo de vida", { fondo: "ciclo" }],
-  ["Laguna 2040-2044", { lagunas: [{ desde: 2040, hasta: 2044 }] }],
-];
-for (const [n, c] of esc) {
-  const r = simular({ ...DEFAULTS, ...c });
-  console.log(n.padEnd(30), "fondo", f(r.fondoJubilacion), "| pensión", f(r.pensionMensual), "| aportado", f(r.totalAportado), "| total cobrado", f(r.totalCobrado), "| herencia", f(r.herencia), "| reemplazo", (r.tasaReemplazo*100).toFixed(1)+"%", "| VAN", f(r.evaluacion.van), "| TIR", r.evaluacion.tir === null ? "-" : (r.evaluacion.tir*100).toFixed(2)+"%", "| bench pensión", f(r.evaluacion.benchmarkPension), "| minima", r.usaPensionMinima);
+import { PRESETS } from "../web/src/components/presets";
+
+const f = (n: number) => Math.round(n).toLocaleString("en-US");
+for (const p of PRESETS) {
+  const r = simular(p.s);
+  console.log(
+    `${p.nombre.padEnd(11)} fondo ${f(r.fondoJubilacion)} (nominal ${f(r.fondoJubilacionNominal)}) | pensión ${f(r.pensionMensual)}/mes ${f(r.pensionAnual)}/año | aportado ${f(r.totalAportado)} | ${r.anios.aporta} años de aporte, ${r.anios.laguna} de laguna | real ${(r.tasas.real * 100).toFixed(2)} % | último sueldo ${f(r.ultimoIngreso)} | reemplazo ${(r.tasaReemplazo * 100).toFixed(0)} % | VAN ${f(r.evaluacion.van)} | TIR ${((r.evaluacion.tir ?? 0) * 100).toFixed(2)} % | mínima ${r.usaPensionMinima}`,
+  );
 }
-const mc = montecarlo(DEFAULTS, 2000);
-console.log("MC pensión P10/P50/P90", f(mc.pension.p10), f(mc.pension.p50), f(mc.pension.p90), "prob>=600", mc.probSobreMinima);
-for (const o of ["pension", "van"] as const) console.log(o, optimizar(DEFAULTS, o).slice(0, 3).map(c => `${c.modoEmpresario}/${c.voluntario}/F${c.fondo}/${c.modalidad}/${c.edadJubilacion} P=${f(c.pension)} VAN=${f(c.van)}`));

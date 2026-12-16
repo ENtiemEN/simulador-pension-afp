@@ -1,6 +1,6 @@
 @import "tailwindcss";
 
-/* Rampa cálida tipo papel (estado de cuenta) + un acento verde tinta. */
+/* Rampa neutra cálida + un acento verde. */
 :root {
   --paper: #f7f4ee;
   --surface-1: #fdfbf7;
@@ -14,10 +14,10 @@
   --accent: #1f5c45;
   --accent-soft: rgba(31, 92, 69, 0.1);
   /* Series del comparador (paleta validada, en orden fijo) */
-  --series-1: #1f5c45;
-  --series-2: #257de0;
-  --series-3: #f47230;
-  --series-4: #f2a600;
+  --series-1: #0f7a55;
+  --series-2: #2f74d0;
+  --series-3: #d9601f;
+  --series-4: #8a4bb0;
   /* Tinta neutra para lo que no es protagonista */
   --neutral-1: #b9ad9c;
   --neutral-2: #d9d0c2;
@@ -38,13 +38,6 @@
   --color-accent-soft: var(--accent-soft);
   --color-negative: var(--negative);
   --font-sans: var(--font-sans);
-  --font-serif: var(--font-serif);
-  --font-mono: var(--font-mono);
-}
-
-html {
-  scroll-behavior: smooth;
-  scroll-padding-top: 72px;
 }
 
 body {
@@ -59,54 +52,7 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-/* Deslizadores sobrios */
-input[type="range"] {
-  appearance: none;
-  height: 20px;
-  background: transparent;
-  cursor: pointer;
-}
-input[type="range"]::-webkit-slider-runnable-track {
-  height: 2px;
-  background: var(--line-2);
-  border-radius: 2px;
-}
-input[type="range"]::-moz-range-track {
-  height: 2px;
-  background: var(--line-2);
-}
-input[type="range"]::-webkit-slider-thumb {
-  appearance: none;
-  width: 14px;
-  height: 14px;
-  margin-top: -6px;
-  border-radius: 50%;
-  background: var(--surface-1);
-  border: 1.5px solid var(--accent);
-  transition: transform 150ms var(--ease);
-}
-input[type="range"]::-moz-range-thumb {
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  background: var(--surface-1);
-  border: 1.5px solid var(--accent);
-}
-input[type="range"]:active::-webkit-slider-thumb {
-  transform: scale(0.92);
-}
-
-/* Inputs numéricos sin flechas */
-input[type="number"]::-webkit-inner-spin-button,
-input[type="number"]::-webkit-outer-spin-button {
-  appearance: none;
-  margin: 0;
-}
-input[type="number"] {
-  -moz-appearance: textfield;
-}
-
-/* Scroll fino y neutro en el panel de supuestos */
+/* Scroll fino y neutro en paneles y tablas */
 .scroll-fino {
   scrollbar-width: thin;
   scrollbar-color: var(--line-2) transparent;
@@ -118,30 +64,7 @@ input[type="number"] {
   border-radius: 4px;
 }
 
-/* Una sola entrada al cargar */
-@keyframes entrar {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-.entrar {
-  animation: entrar 420ms var(--ease) both;
-}
-.entrar-2 {
-  animation: entrar 420ms var(--ease) 60ms both;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .entrar,
-  .entrar-2 {
-    animation: none;
-  }
-  html {
-    scroll-behavior: auto;
-  }
+/* Años sin aporte: la trama los distingue sin depender del color */
+.trama {
+  background: repeating-linear-gradient(135deg, var(--neutral-1) 0 3px, var(--surface-1) 3px 6px);
 }
