@@ -165,7 +165,7 @@ function Resultados() {
 export default function Simulador() {
   const [movil, setMovil] = useState<"datos" | "resultados">("datos");
   return (
-    <div className="md:grid md:h-full md:grid-cols-[320px_minmax(0,1fr)] md:grid-rows-[minmax(0,1fr)]">
+    <div className="md:grid md:h-full md:grid-cols-[332px_minmax(0,1fr)] md:grid-rows-[minmax(0,1fr)]">
       <h1 className="sr-only">Simulador de fondo y pensión AFP</h1>
       <div className="sticky top-0 z-10 bg-paper px-4 pt-3 pb-1 md:hidden">
         <Opciones
@@ -181,7 +181,7 @@ export default function Simulador() {
       <aside aria-label="Datos" className={`min-h-0 border-line bg-surface md:block md:border-r ${movil === "datos" ? "" : "hidden"}`}>
         <Controles />
       </aside>
-      <div className={`min-h-0 min-w-0 md:block ${movil === "resultados" ? "" : "hidden"}`}>
+      <div className={`min-h-0 min-w-0 ${movil === "resultados" ? "" : "max-md:invisible max-md:h-0 max-md:overflow-hidden"}`}>
         <Resultados />
       </div>
     </div>
