@@ -162,6 +162,15 @@ describe("montecarlo y optimizador", () => {
 });
 
 describe("carrera por etapas", () => {
+  it("subir la edad de inicio sobre otras etapas no las reordena ni cambia sus datos", () => {
+    const ver = (s: Supuestos) => s.etapas.map((e) => [e.edad, e.tipo]);
+    const carrera = normalizar({ ...DEFAULTS, edadInicio: 25, etapas: [etapa({ edad: 25 }), etapa({ edad: 38, tipo: "empresario" }), etapa({ edad: 30, tipo: "independiente" })] });
+    expect(ver(carrera)).toEqual([[25, "dependiente"], [30, "independiente"], [38, "empresario"]]);
+    const cruzada = normalizar(normalizar({ ...carrera, edadInicio: 60 }));
+    expect(ver(cruzada)).toEqual([[60, "dependiente"], [30, "independiente"], [38, "empresario"]]);
+    expect(normalizar({ ...cruzada, edadInicio: 25 })).toEqual(carrera);
+  });
+
   const una = (e: Partial<Etapa>): Supuestos => ({ ...DEFAULTS, anioInicio: 2034, lagunas: [], etapas: [etapa({ ingreso: 10000, ...e })] });
   const aporte = (e: Partial<Etapa>) => simular(una(e)).filas[0].aporteObligatorio / 12;
   it("cada forma de trabajo aporta lo suyo", () => {

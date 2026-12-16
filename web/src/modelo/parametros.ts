@@ -191,7 +191,7 @@ export function normalizar(x: Partial<Supuestos> & Anterior): Supuestos {
   // Una etapa o laguna fuera del periodo no se borra: el motor la ignora y la interfaz lo avisa.
   const edadValida: [number, number] = [L.edadInicio[0], L.edadJubilacion[1]];
   const lista = <T,>(v: unknown, d: T[]): T[] => (Array.isArray(v) ? v.filter((e) => e && typeof e === "object").slice(0, 20) : d);
-  const etapas = etapasDe(x, edadInicio)
+  const [primera = D.etapas[0], ...resto] = etapasDe(x, edadInicio)
     .slice(0, 12)
     .map((e): Etapa => {
       const b = D.etapas[0];
@@ -206,14 +206,15 @@ export function normalizar(x: Partial<Supuestos> & Anterior): Supuestos {
         capital: acotar(e.capital, L.capital, 0),
         mesesSinIngreso: entero(e.mesesSinIngreso, L.mesesSinIngreso, 0),
       };
-    })
-    .sort((a, b) => a.edad - b.edad);
+    });
+  // La primera marca el inicio y queda fija; si se ordenara, al subir la edad de inicio cambiaría de lugar.
+  const etapas = [{ ...primera, edad: edadInicio }, ...resto.sort((a, b) => a.edad - b.edad)];
   const ix = (x.indexado ?? {}) as Partial<Indexado>;
   const ixBase = INDICES[ix.indice === "sp500" ? "sp500" : "global"];
   return {
     edadInicio,
     anioInicio: entero(x.anioInicio, L.anioInicio, D.anioInicio),
-    etapas: etapas.length ? etapas.map((e, i) => (i === 0 ? { ...e, edad: edadInicio } : e)) : [{ ...D.etapas[0], edad: edadInicio }],
+    etapas,
     aniosAporte: typeof x.aniosAporte === "number" ? entero(x.aniosAporte, [0, 60], 0) : null,
     lagunas: lista<Laguna>(x.lagunas, D.lagunas).map((l) => ({ edad: entero(l.edad, edadValida, edadInicio), anios: entero(l.anios, [1, 50], 1) })),
     ahorroExtra: acotar(x.ahorroExtra ?? x.voluntario, L.ahorroExtra, D.ahorroExtra),
